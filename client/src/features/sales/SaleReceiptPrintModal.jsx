@@ -11,7 +11,8 @@ import {
   Clock,
   PenTool,
   CheckCircle2,
-  FileText
+  FileText,
+  MessageCircle
 } from 'lucide-react';
 import Button from '../../components/common/Button';
 
@@ -61,6 +62,35 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
     (typeof sale.customerId === 'object' ? sale.customerId?.customerId : null) ||
     '';
 
+  const upiPayable = Math.round(isDueSale ? Number(sale.dueAmount) : Number(sale.totalAmount || 0));
+  const upiIntent = `upi://pay?pa=8927797623@ybl&pn=Ma%20Bishalaxmi%20Enterprise&am=${upiPayable}&tn=Invoice%20${sale.invoiceNumber}&cu=INR`;
+  const upiQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(upiIntent)}`;
+
+  const handleShareWhatsApp = () => {
+    const rawMobile = sale.customerMobile ? String(sale.customerMobile).replace(/\D/g, '') : '';
+    const cleanMobile = rawMobile.length >= 10 ? rawMobile.slice(-10) : '';
+
+    const text = `*MA BISHALAXMI ENTERPRISE*
+Rakshaskhali High School Bazar, South 24 Parganas
+Mob: 8348451793 / 8927797623
+
+Namaskar *${sale.customerName || 'Customer'}*,
+Your sales memo has been recorded:
+
+📋 *Invoice No:* ${sale.invoiceNumber}
+📅 *Date:* ${formattedDate}
+📦 *Items:* ${items.map((i) => `${i.categoryName} (${i.quantity} ${i.unit})`).join(', ')}
+💰 *Total Amount:* ₹${Number(sale.totalAmount || 0).toLocaleString('en-IN')}
+💵 *Paid Amount:* ₹${Number(sale.amountPaid || 0).toLocaleString('en-IN')}
+${isDueSale ? `⚠️ *Remaining Due Balance:* ₹${Number(sale.dueAmount).toLocaleString('en-IN')}` : '✅ *Payment:* Fully Paid'}
+
+_Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
+
+    const encoded = encodeURIComponent(text);
+    const targetUrl = cleanMobile ? `https://wa.me/91${cleanMobile}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+    window.open(targetUrl, '_blank');
+  };
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:p-0 print:bg-white print:static print:overflow-visible">
       <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden print:shadow-none print:border-none print:max-w-none print:w-full print:rounded-none">
@@ -109,6 +139,18 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
                 <span>{isBengali ? 'স্ট্যান্ডার্ড A4 ইনভয়েস' : 'Standard A4'}</span>
               </button>
             </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              icon={MessageCircle}
+              onClick={handleShareWhatsApp}
+              size="sm"
+              className="border-emerald-600 text-emerald-800 hover:bg-emerald-50 font-bold hidden sm:inline-flex"
+              title="Share invoice with customer on WhatsApp"
+            >
+              WhatsApp
+            </Button>
 
             <Button
               variant="primary"
@@ -330,6 +372,17 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
                 )}
               </div>
 
+              {/* Dynamic UPI QR Code */}
+              <div className="flex flex-col items-center justify-center my-3 text-center">
+                <img
+                  src={upiQrUrl}
+                  alt="UPI QR"
+                  className="w-20 h-20 p-0.5 bg-white border border-slate-700"
+                />
+                <span className="text-[8px] font-bold mt-1 uppercase tracking-wider">Scan &amp; Pay via UPI: ₹{upiPayable}</span>
+                <span className="text-[7px] text-slate-600">GPay • PhonePe • Paytm • BHIM</span>
+              </div>
+
               {/* Simulated Barcode */}
               <div className="my-3 text-center">
                 <div className="tracking-[4px] font-bold text-xs py-1 inline-block border-y border-slate-800">
@@ -495,7 +548,7 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
               </div>
 
               {/* Signatures & Footer */}
-              <div className="grid grid-cols-2 gap-8 pt-8 border-t border-slate-200 mt-6">
+              <div className="grid grid-cols-3 gap-4 items-end pt-8 border-t border-slate-200 mt-6">
                 <div>
                   {sale.offlineDetails?.signatureData ? (
                     <div>
@@ -508,6 +561,18 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
                     </div>
                   )}
                 </div>
+
+                {/* Center UPI QR Code */}
+                <div className="flex flex-col items-center justify-center text-center">
+                  <img
+                    src={upiQrUrl}
+                    alt="UPI Scan & Pay"
+                    className="w-16 h-16 border border-slate-200 p-0.5 rounded bg-white shadow-2xs"
+                  />
+                  <span className="text-[8px] font-bold text-slate-600 mt-0.5 uppercase tracking-wider">UPI Instant Pay</span>
+                  <span className="text-[9px] font-mono font-black text-slate-900">₹{upiPayable.toLocaleString('en-IN')}</span>
+                </div>
+
                 <div className="pt-10 border-t border-slate-400 text-center text-[10px] text-slate-500">
                   Authorized Signatory / Ma Bishalaxmi Enterprise
                 </div>

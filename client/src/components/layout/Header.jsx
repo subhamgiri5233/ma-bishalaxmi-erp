@@ -324,7 +324,7 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
               <span>{isBn ? 'মা বিশালাক্ষী এন্টারপ্রাইজ' : 'Ma Bishalaxmi Enterprise'}</span>
             </div>
           )}
-        </div>
+                </div>
 
         {/* Right actions: Language switcher & User profile */}
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
@@ -379,119 +379,126 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 hidden sm:block" />
             </button>
 
-            {userMenuOpen && (
-              <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-lg border border-slate-100 py-2 z-40">
-                <div className="px-4 py-2 border-b border-slate-100 sm:hidden">
-                  <p className="text-xs font-semibold text-slate-800">{user?.name}</p>
-                  <p className="text-[11px] text-slate-500">{user?.mobileNumber}</p>
-                  <div className="mt-1">
-                    <Badge variant={user?.role === 'ADMIN' ? 'success' : 'neutral'} size="sm">
-                      {user?.role === 'ADMIN' ? t('header.roleAdmin') : t('header.roleMember')}
-                    </Badge>
+                    {userMenuOpen && (
+                      <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white shadow-lg border border-slate-100 py-2 z-40">
+                        <div className="px-4 py-2 border-b border-slate-100 sm:hidden">
+                          <p className="text-xs font-semibold text-slate-800">{user?.name}</p>
+                          <p className="text-[11px] text-slate-500">{user?.mobileNumber}</p>
+                          <div className="mt-1">
+                            <Badge variant={user?.role === 'ADMIN' ? 'success' : 'neutral'} size="sm">
+                              {user?.role === 'ADMIN' ? t('header.roleAdmin') : t('header.roleMember')}
+                            </Badge>
+                          </div>
+                        </div>
+
+                        <div className="px-4 py-2 hidden sm:block border-b border-slate-100">
+                          <p className="text-[11px] text-slate-500">{user?.mobileNumber}</p>
+                        </div>
+
+                        <button
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            setPasswordModalOpen(true);
+                          }}
+                          className="w-full flex items-center gap-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium"
+                        >
+                          <KeyRound className="w-4 h-4 text-slate-400" />
+                          <span>{t('header.changePassword')}</span>
+                        </button>
+
+                        <div className="border-t border-slate-100 my-1" />
+
+                        <div className="px-4 py-1.5 bg-emerald-50/50 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
+                          <span>System Engineered</span>
+                          <span className="font-bold text-emerald-800">Dev by Subham</span>
+                        </div>
+
+                        <div className="border-t border-slate-100 my-1" />
+
+                        <button
+                          onClick={() => {
+                            setUserMenuOpen(false);
+                            logout();
+                          }}
+                          className="w-full flex items-center gap-2 px-4 py-2 text-xs text-red-600 hover:bg-red-50 font-medium"
+                        >
+                          <LogOut className="w-4 h-4 text-red-500" />
+                          <span>{t('nav.logout')}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
+              </header>
 
-                <div className="px-4 py-2 hidden sm:block border-b border-slate-100">
-                  <p className="text-[11px] text-slate-500">{user?.mobileNumber}</p>
-                </div>
+              {/* Change Password Modal */}
+              <Modal
+                isOpen={passwordModalOpen}
+                onClose={() => setPasswordModalOpen(false)}
+                title={t('header.changePassword')}
+                subtitle="Keep your account secure by updating your password"
+              >
+                <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                  {passwordError && (
+                    <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
+                      {passwordError}
+                    </div>
+                  )}
+                  {passwordSuccess && (
+                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700">
+                      {passwordSuccess}
+                    </div>
+                  )}
 
-                <button
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    setPasswordModalOpen(true);
-                  }}
-                  className="w-full flex items-center gap-2 px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium"
-                >
-                  <KeyRound className="w-4 h-4 text-slate-400" />
-                  <span>{t('header.changePassword')}</span>
-                </button>
+                  <Input
+                    label={t('auth.currentPassword')}
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    required
+                    autoComplete="current-password"
+                  />
 
-                <div className="border-t border-slate-100 my-1" />
+                  <Input
+                    label={t('auth.newPassword')}
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    required
+                    autoComplete="new-password"
+                    helperText="Minimum 6 characters"
+                  />
 
-                <button
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    logout();
-                  }}
-                  className="w-full flex items-center gap-2 px-4 py-2 text-xs text-red-600 hover:bg-red-50 font-medium"
-                >
-                  <LogOut className="w-4 h-4 text-red-500" />
-                  <span>{t('nav.logout')}</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+                  <Input
+                    label={t('auth.confirmNewPassword')}
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    required
+                    autoComplete="new-password"
+                  />
 
-      {/* Change Password Modal */}
-      <Modal
-        isOpen={passwordModalOpen}
-        onClose={() => setPasswordModalOpen(false)}
-        title={t('header.changePassword')}
-        subtitle="Keep your account secure by updating your password"
-      >
-        <form onSubmit={handlePasswordSubmit} className="space-y-4">
-          {passwordError && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700">
-              {passwordError}
-            </div>
-          )}
-          {passwordSuccess && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-700">
-              {passwordSuccess}
-            </div>
-          )}
-
-          <Input
-            label={t('auth.currentPassword')}
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            required
-            autoComplete="current-password"
-          />
-
-          <Input
-            label={t('auth.newPassword')}
-            type="password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            required
-            autoComplete="new-password"
-            helperText="Minimum 6 characters"
-          />
-
-          <Input
-            label={t('auth.confirmNewPassword')}
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            required
-            autoComplete="new-password"
-          />
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              variant="outline"
-              size="md"
-              onClick={() => setPasswordModalOpen(false)}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="md"
-              loading={passwordLoading}
-            >
-              {t('auth.changePasswordBtn')}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-    </>
-  );
+                  <div className="flex justify-end gap-2 pt-2">
+                    <Button
+                      variant="outline"
+                      size="md"
+                      onClick={() => setPasswordModalOpen(false)}
+                    >
+                      {t('common.cancel')}
+                    </Button>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="md"
+                      loading={passwordLoading}
+                    >
+                      {t('auth.changePasswordBtn')}
+                    </Button>
+                  </div>
+                </form>
+              </Modal>
+            </>
+            );
 };
 
-export default Header;
+            export default Header;

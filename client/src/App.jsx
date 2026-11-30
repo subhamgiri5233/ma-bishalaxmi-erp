@@ -1,48 +1,50 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import AppLayout from './components/layout/AppLayout';
 import LoadingSpinner from './components/feedback/LoadingSpinner';
 
-// Pages
+// Core Public Pages
 import LoginPage from './features/auth/LoginPage';
-import DashboardPage from './features/dashboard/DashboardPage';
-import CategoriesPage from './features/categories/CategoriesPage';
-import PurchasesPage from './features/purchases/PurchasesPage';
-import SalesPage from './features/sales/SalesPage';
-import CustomersPage from './features/customers/CustomersPage';
-import CustomerDuesPage from './features/customers/CustomerDuesPage';
-import CustomerProfilePage from './features/customers/CustomerProfilePage';
-import InventoryPage from './features/inventory/InventoryPage';
-import ReportsPage from './features/reports/ReportsPage';
-import UsersPage from './features/users/UsersPage';
-import AuditLogsPage from './features/audit/AuditLogsPage';
+
+// Lazy Loaded Enterprise Business Pages
+const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage'));
+const CategoriesPage = lazy(() => import('./features/categories/CategoriesPage'));
+const PurchasesPage = lazy(() => import('./features/purchases/PurchasesPage'));
+const SalesPage = lazy(() => import('./features/sales/SalesPage'));
+const CustomersPage = lazy(() => import('./features/customers/CustomersPage'));
+const CustomerDuesPage = lazy(() => import('./features/customers/CustomerDuesPage'));
+const CustomerProfilePage = lazy(() => import('./features/customers/CustomerProfilePage'));
+const InventoryPage = lazy(() => import('./features/inventory/InventoryPage'));
+const ReportsPage = lazy(() => import('./features/reports/ReportsPage'));
+const UsersPage = lazy(() => import('./features/users/UsersPage'));
+const AuditLogsPage = lazy(() => import('./features/audit/AuditLogsPage'));
 
 // Fishery Module Pages
-import FisheryDashboardPage from './features/fishery/FisheryDashboardPage';
-import FisheryEmployeesPage from './features/fishery/FisheryEmployeesPage';
-import FisheryAttendancePage from './features/fishery/FisheryAttendancePage';
-import FisherySalaryPage from './features/fishery/FisherySalaryPage';
-import FisheryPaymentsPage from './features/fishery/FisheryPaymentsPage';
-import FisheryReportsPage from './features/fishery/FisheryReportsPage';
-import FisheryEmployeePortalPage from './features/fishery/FisheryEmployeePortalPage';
+const FisheryDashboardPage = lazy(() => import('./features/fishery/FisheryDashboardPage'));
+const FisheryEmployeesPage = lazy(() => import('./features/fishery/FisheryEmployeesPage'));
+const FisheryAttendancePage = lazy(() => import('./features/fishery/FisheryAttendancePage'));
+const FisherySalaryPage = lazy(() => import('./features/fishery/FisherySalaryPage'));
+const FisheryPaymentsPage = lazy(() => import('./features/fishery/FisheryPaymentsPage'));
+const FisheryReportsPage = lazy(() => import('./features/fishery/FisheryReportsPage'));
+const FisheryEmployeePortalPage = lazy(() => import('./features/fishery/FisheryEmployeePortalPage'));
 
 // Rice Trading & Multi-Business Pages
-import RiceDashboardPage from './features/rice/RiceDashboardPage';
-import FarmersPage from './features/rice/FarmersPage';
-import FarmerProfilePage from './features/rice/FarmerProfilePage';
-import FarmerAdvancesPage from './features/rice/FarmerAdvancesPage';
-import ProcurementsPage from './features/rice/ProcurementsPage';
-import PaddyInventoryPage from './features/rice/PaddyInventoryPage';
-import BuyersPage from './features/rice/BuyersPage';
-import BuyerProfilePage from './features/rice/BuyerProfilePage';
-import PaddySalesPage from './features/rice/PaddySalesPage';
-import PaddyTransportPage from './features/rice/PaddyTransportPage';
+const RiceDashboardPage = lazy(() => import('./features/rice/RiceDashboardPage'));
+const FarmersPage = lazy(() => import('./features/rice/FarmersPage'));
+const FarmerProfilePage = lazy(() => import('./features/rice/FarmerProfilePage'));
+const FarmerAdvancesPage = lazy(() => import('./features/rice/FarmerAdvancesPage'));
+const ProcurementsPage = lazy(() => import('./features/rice/ProcurementsPage'));
+const PaddyInventoryPage = lazy(() => import('./features/rice/PaddyInventoryPage'));
+const BuyersPage = lazy(() => import('./features/rice/BuyersPage'));
+const BuyerProfilePage = lazy(() => import('./features/rice/BuyerProfilePage'));
+const PaddySalesPage = lazy(() => import('./features/rice/PaddySalesPage'));
+const PaddyTransportPage = lazy(() => import('./features/rice/PaddyTransportPage'));
 
 // Jewellery Works Module Pages
-import JewelleryDashboardPage from './features/jewellery/JewelleryDashboardPage';
-import JewelleryBillingPage from './features/jewellery/JewelleryBillingPage';
-import JewelleryInvoicesPage from './features/jewellery/JewelleryInvoicesPage';
+const JewelleryDashboardPage = lazy(() => import('./features/jewellery/JewelleryDashboardPage'));
+const JewelleryBillingPage = lazy(() => import('./features/jewellery/JewelleryBillingPage'));
+const JewelleryInvoicesPage = lazy(() => import('./features/jewellery/JewelleryInvoicesPage'));
 
 // Protected Route Guard
 const ProtectedRoute = ({ children }) => {
@@ -150,9 +152,10 @@ const IndexRedirect = () => {
 
 function App() {
   return (
-    <Routes>
-      {/* Public Routes */}
-      <Route path="/login" element={<LoginPage />} />
+    <Suspense fallback={<LoadingSpinner fullScreen />}>
+      <Routes>
+        {/* Public Routes */}
+        <Route path="/login" element={<LoginPage />} />
 
       {/* Protected ERP Shell Routes */}
       <Route
@@ -449,7 +452,8 @@ function App() {
       {/* Fallback */}
       <Route path="*" element={<IndexRedirect />} />
     </Routes>
-  );
+  </Suspense>
+);
 }
 
 export default App;

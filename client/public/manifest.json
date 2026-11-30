@@ -1,0 +1,20 @@
+{
+  "name": "Ma Bishalaxmi Enterprise & Jewellery Works",
+  "short_name": "Ma Bishalaxmi",
+  "description": "Multi-Business Enterprise ERP & 916 Hallmark Jewellery Billing System",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8fafc",
+  "theme_color": "#047857",
+  "scope": "/",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

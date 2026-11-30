@@ -8,7 +8,10 @@ import {
   Store,
   FileText,
   CheckCircle2,
-  Loader2
+  Loader2,
+  Share2,
+  MessageCircle,
+  QrCode
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -71,6 +74,36 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
   const items = bill.items || [];
   const isDue = bill.remainingDueAmount && bill.remainingDueAmount > 0;
   const hasOldGold = bill.oldGoldExchange && bill.oldGoldExchange.hasExchange;
+
+  // Calculate UPI Intent QR URL
+  const upiPayableAmount = Math.round(isDue ? Number(bill.remainingDueAmount) : Number(bill.finalBillAmount || 0));
+  const upiIntent = `upi://pay?pa=8927797623@ybl&pn=Maa%20Bishalaxmi%20Jewellery&am=${upiPayableAmount}&tn=Bill%20${bill.billNumber}&cu=INR`;
+  const upiQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(upiIntent)}`;
+
+  const handleShareWhatsApp = () => {
+    const rawMobile = bill.customerMobile ? String(bill.customerMobile).replace(/\D/g, '') : '';
+    const cleanMobile = rawMobile.length >= 10 ? rawMobile.slice(-10) : '';
+
+    const text = `*MAA BISHALAXMI JEWELLERY WORKS*
+Kakdwip, South 24 Parganas • Mob: 9832104647 / 8927797623
+
+Namaskar *${bill.customerName || 'Customer'}*,
+Your computerized jewellery bill has been generated:
+
+📋 *Bill No:* ${bill.billNumber}
+📅 *Date:* ${formattedDate}
+💍 *Ornaments:* ${items.map((i) => i.ornamentType).join(', ')}
+⚖️ *Total Net Gold:* ${Number(bill.totalNetGoldWeight || 0).toFixed(3)}g
+💰 *Total Bill:* ₹${Number(bill.finalBillAmount || 0).toLocaleString('en-IN')}
+💵 *Paid Amount:* ₹${Number(bill.instantPaidAmount || 0).toLocaleString('en-IN')}
+${isDue ? `⚠️ *Remaining Due Balance:* ₹${Number(bill.remainingDueAmount).toLocaleString('en-IN')}` : '✅ *Payment Status:* Paid in Full'}
+
+_Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
+
+    const encoded = encodeURIComponent(text);
+    const targetUrl = cleanMobile ? `https://wa.me/91${cleanMobile}?text=${encoded}` : `https://wa.me/?text=${encoded}`;
+    window.open(targetUrl, '_blank');
+  };
 
   // Fill up to at least 13 rows so the printed bill fills the entire A4 page gracefully
   const fillerRowCount = Math.max(0, 13 - items.length);
@@ -177,6 +210,19 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
                 <span>POS 80mm Slip</span>
               </button>
             </div>
+
+            {/* WHATSAPP SHARE BUTTON */}
+            <Button
+              type="button"
+              variant="outline"
+              icon={MessageCircle}
+              onClick={handleShareWhatsApp}
+              size="sm"
+              className="border-emerald-600 text-emerald-800 hover:bg-emerald-50 font-bold hidden sm:inline-flex"
+              title="Send bill details to customer on WhatsApp"
+            >
+              WhatsApp
+            </Button>
 
             {/* DOWNLOAD PDF BUTTON */}
             {printFormat === 'COMPUTERIZED' && (
@@ -458,13 +504,25 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
               )}
               </div>
 
-              {/* FOOTER SIGNATURES */}
-              <div className="flex justify-between items-end pt-12 px-6 pb-2">
-                <div className="w-52 text-center">
+              {/* FOOTER SIGNATURES & DYNAMIC UPI QR */}
+              <div className="flex justify-between items-end pt-8 px-6 pb-2">
+                <div className="w-44 text-center">
                   <div className="border-t border-slate-900 mb-1.5"></div>
                   <span className="text-xs font-semibold text-slate-800">Customer Signature</span>
                 </div>
-                <div className="w-52 text-center">
+
+                {/* Dynamic UPI Scan & Pay QR Code */}
+                <div className="flex flex-col items-center justify-center text-center -mb-1">
+                  <img
+                    src={upiQrUrl}
+                    alt="Scan & Pay via UPI"
+                    className="w-16 h-16 border border-slate-300 p-0.5 rounded bg-white shadow-2xs"
+                  />
+                  <span className="text-[8px] font-bold text-slate-700 mt-0.5 uppercase tracking-wider">Scan &amp; Pay via UPI</span>
+                  <span className="text-[9px] font-mono font-black text-slate-900">₹{upiPayableAmount.toLocaleString('en-IN')}</span>
+                </div>
+
+                <div className="w-44 text-center">
                   <div className="border-t border-slate-900 mb-1.5"></div>
                   <span className="text-xs font-semibold text-slate-800">Authorize Signature</span>
                 </div>
@@ -598,6 +656,17 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
                 <div className="w-[45%] border-t border-dotted border-slate-600 text-center pt-1 font-bold">
                   Authorized Sign
                 </div>
+              </div>
+
+              {/* Dynamic UPI QR Code for Thermal Slip */}
+              <div className="flex flex-col items-center justify-center my-3 text-center">
+                <img
+                  src={upiQrUrl}
+                  alt="UPI QR"
+                  className="w-20 h-20 p-0.5 bg-white border border-slate-700"
+                />
+                <span className="text-[8px] font-bold mt-1 uppercase tracking-wider">Scan &amp; Pay via UPI: ₹{upiPayableAmount}</span>
+                <span className="text-[7px] text-slate-600">GPay • PhonePe • Paytm • BHIM</span>
               </div>
 
               <div className="text-center text-[9px] text-slate-600 mt-3 pt-1 border-t border-dashed border-slate-400">
