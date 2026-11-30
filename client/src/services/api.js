@@ -1,7 +1,13 @@
 import axios from 'axios';
 
+// Dynamically use VITE_API_URL in production (Render) or default to /api/v1 (Vite local proxy)
+const rawBaseURL = import.meta.env.VITE_API_URL || '/api/v1';
+const baseURL = rawBaseURL.endsWith('/api/v1')
+  ? rawBaseURL
+  : (rawBaseURL === '/api/v1' ? '/api/v1' : `${rawBaseURL.replace(/\/$/, '')}/api/v1`);
+
 const api = axios.create({
-  baseURL: '/api/v1',
+  baseURL,
   withCredentials: true, // Send HTTP-only cookies with every request
   headers: {
     'Content-Type': 'application/json'

@@ -362,8 +362,8 @@ const InventoryPage = () => {
                 {t('common.noRecords')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+              <div className="overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
+                <table className="w-full text-left border-collapse text-xs min-w-[700px]">
                   <thead>
                     <tr className="border-b border-slate-100 text-slate-500 bg-slate-50/50">
                       <th className="py-3 px-4 font-semibold">{t('inventory.table.product')}</th>
@@ -466,8 +466,8 @@ const InventoryPage = () => {
                 {t('common.noRecords')}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+              <div className="overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
+                <table className="w-full text-left border-collapse text-xs min-w-[700px]">
                   <thead>
                     <tr className="border-b border-slate-100 text-slate-500 bg-slate-50/50">
                       <th className="py-3 px-4 font-semibold">{t('inventory.ledger.date')}</th>

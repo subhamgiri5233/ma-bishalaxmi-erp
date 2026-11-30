@@ -418,8 +418,8 @@ const SalesPage = () => {
 
       {/* Sales Invoices Table */}
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div className="overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
+          <table className="w-full text-left border-collapse min-w-[750px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
                 <th className="py-3.5 px-4">{i18n.language === 'bn' ? 'ইনভয়েস #' : 'Invoice #'}</th>

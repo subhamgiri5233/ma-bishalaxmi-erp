@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Store, Phone, Lock, Globe, AlertCircle } from 'lucide-react';
+import { Phone, Lock, Globe, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Input from '../../components/common/Input';
 import Button from '../../components/common/Button';
@@ -25,7 +25,6 @@ const LoginPage = () => {
     e.preventDefault();
     setErrorMessage('');
 
-    // Clean mobile number (remove any spaces or dashes)
     const cleanMobile = mobileNumber.replace(/\D/g, '');
     if (cleanMobile.length !== 10) {
       setErrorMessage(
@@ -63,94 +62,111 @@ const LoginPage = () => {
     changeLanguage(nextLang);
   };
 
+  const isBn = i18n.language === 'bn';
+
   return (
-    <div className="min-h-screen bg-slate-100/70 flex flex-col justify-center items-center p-4">
-      <div className="w-full max-w-md">
-        {/* Top Language Toggle */}
-        <div className="flex justify-end mb-3">
-          <button
-            type="button"
-            onClick={toggleLanguage}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white rounded-full border border-slate-200 shadow-2xs hover:bg-slate-50 transition-colors"
-          >
-            <Globe className="w-3.5 h-3.5 text-brand-600" />
-            <span>{i18n.language === 'bn' ? 'Switch to English' : 'বাংলায় দেখুন'}</span>
-          </button>
-        </div>
+    <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col justify-between p-4 sm:p-6 font-sans antialiased selection:bg-emerald-600 selection:text-white">
+      
+      {/* Top Bar with Language Toggle */}
+      <header className="w-full max-w-md mx-auto flex items-center justify-end py-1">
+        <button
+          type="button"
+          onClick={toggleLanguage}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 rounded-lg border border-slate-200 transition-colors shadow-2xs"
+          title="Switch Language"
+        >
+          <Globe className="w-3.5 h-3.5 text-emerald-600" />
+          <span>{isBn ? 'English' : 'বাংলায় দেখুন'}</span>
+        </button>
+      </header>
 
-        {/* Login Card */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
-          {/* Brand Header */}
-          <div className="text-center mb-6">
-            <div className="w-16 h-16 mx-auto mb-3.5 shadow-md rounded-2xl overflow-hidden ring-2 ring-emerald-500/20">
-              <img src="/favicon.svg" alt="Ma Bishalaxmi Logo" className="w-full h-full object-contain" />
+      {/* Main Centered Login Card */}
+      <main className="flex-1 flex items-center justify-center py-4">
+        <div className="w-full max-w-sm sm:max-w-md">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200/90 p-6 sm:p-8">
+            
+            {/* Clean Professional Title */}
+            <div className="text-center mb-6">
+              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                {isBn ? 'মা বিশালাক্ষী এন্টারপ্রাইজ' : 'Ma Bishalaxmi Enterprise'}
+              </h1>
+              <p className="text-xs sm:text-sm font-semibold text-amber-700 mt-1">
+                {isBn ? '& মা বিশালাক্ষী জুয়েলারি ওয়ার্কস' : '& Maa Bishalaxmi Jewellery Works'}
+              </p>
+              <p className="text-xs text-slate-500 mt-2 font-medium">
+                {isBn
+                  ? 'আপনার নিবন্ধিত ১০-সংখ্যার মোবাইল নম্বর ও পাসওয়ার্ড লিখুন'
+                  : 'Enter your registered 10-digit mobile number and password'}
+              </p>
             </div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              {t('brand.name')}
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              {t('auth.loginSubtitle')}
-            </p>
+
+            {/* Error Message */}
+            {errorMessage && (
+              <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2.5 text-red-700 text-xs shadow-xs">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            {/* Form */}
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <Input
+                label={t('auth.mobileNumber')}
+                id="mobileNumber"
+                name="mobileNumber"
+                type="tel"
+                maxLength={10}
+                placeholder={t('auth.mobilePlaceholder')}
+                icon={Phone}
+                value={mobileNumber}
+                onChange={(e) => setMobileNumber(e.target.value)}
+                required
+                autoFocus
+              />
+
+              <Input
+                label={t('auth.password')}
+                id="password"
+                name="password"
+                type="password"
+                placeholder={t('auth.passwordPlaceholder')}
+                icon={Lock}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+
+              <div className="pt-2">
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="lg"
+                  loading={loading}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 shadow-sm hover:shadow transition-all text-sm"
+                >
+                  {loading ? (
+                    t('auth.signingIn')
+                  ) : (
+                    <span className="flex items-center justify-center gap-2">
+                      <span>{t('auth.signInButton')}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </span>
+                  )}
+                </Button>
+              </div>
+            </form>
           </div>
-
-          {/* Error Alert */}
-          {errorMessage && (
-            <div className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2.5 text-red-700 text-xs">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              label={t('auth.mobileNumber')}
-              id="mobileNumber"
-              name="mobileNumber"
-              type="tel"
-              maxLength={10}
-              placeholder={t('auth.mobilePlaceholder')}
-              icon={Phone}
-              value={mobileNumber}
-              onChange={(e) => setMobileNumber(e.target.value)}
-              required
-              autoFocus
-            />
-
-            <Input
-              label={t('auth.password')}
-              id="password"
-              name="password"
-              type="password"
-              placeholder={t('auth.passwordPlaceholder')}
-              icon={Lock}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-
-            <div className="pt-2">
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                loading={loading}
-                className="w-full"
-              >
-                {loading ? t('auth.signingIn') : t('auth.signInButton')}
-              </Button>
-            </div>
-          </form>
         </div>
+      </main>
 
-        {/* Footer info */}
-        <p className="text-center text-xs text-slate-400 mt-4">
-          &copy; {new Date().getFullYear()} {t('brand.fullName')}. All rights reserved.
+      {/* Clean Minimal Footer */}
+      <footer className="w-full max-w-md mx-auto py-3 text-center">
+        <p className="text-xs text-slate-400">
+          &copy; {new Date().getFullYear()} Ma Bishalaxmi Enterprise & Jewellery Works
         </p>
-      </div>
+      </footer>
     </div>
   );
 };
 
 export default LoginPage;
-

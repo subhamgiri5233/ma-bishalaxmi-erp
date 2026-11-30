@@ -417,18 +417,18 @@ const JewelleryBillingPage = () => {
         </div>
 
         {/* Live Rates Ticker */}
-        <div className="flex flex-wrap items-center gap-2.5 bg-black/25 p-2.5 rounded-xl border border-amber-600/30">
-          <div className="px-3 py-1 bg-amber-950/70 rounded-lg border border-yellow-500/30 text-center">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 bg-black/25 p-2 rounded-xl border border-amber-600/30">
+          <div className="px-2.5 py-1 bg-amber-950/70 rounded-lg border border-yellow-500/30 text-center">
             <span className="text-[10px] text-amber-300 block font-bold">22K সোনা (916)</span>
-            <span className="text-sm font-black font-mono text-yellow-400">₹{rates.goldRate22K}/g</span>
+            <span className="text-xs sm:text-sm font-black font-mono text-yellow-400">₹{rates.goldRate22K}/g</span>
           </div>
-          <div className="px-3 py-1 bg-amber-950/70 rounded-lg border border-yellow-500/30 text-center">
+          <div className="px-2.5 py-1 bg-amber-950/70 rounded-lg border border-yellow-500/30 text-center">
             <span className="text-[10px] text-amber-300 block font-bold">24K খাঁটি সোনা</span>
-            <span className="text-sm font-black font-mono text-yellow-300">₹{rates.goldRate24K}/g</span>
+            <span className="text-xs sm:text-sm font-black font-mono text-yellow-300">₹{rates.goldRate24K}/g</span>
           </div>
-          <div className="px-3 py-1 bg-slate-900/70 rounded-lg border border-slate-400/30 text-center">
+          <div className="px-2.5 py-1 bg-slate-900/70 rounded-lg border border-slate-400/30 text-center">
             <span className="text-[10px] text-slate-300 block font-bold">রূপা (Silver)</span>
-            <span className="text-sm font-black font-mono text-white">₹{rates.silverRate}/g</span>
+            <span className="text-xs sm:text-sm font-black font-mono text-white">₹{rates.silverRate}/g</span>
           </div>
 
           <Button
@@ -436,7 +436,7 @@ const JewelleryBillingPage = () => {
             size="sm"
             variant="outline"
             onClick={() => setIsRatesModalOpen(true)}
-            className="border-amber-400 text-yellow-300 hover:bg-amber-800/60 text-xs font-bold"
+            className="border-amber-400 text-yellow-300 hover:bg-amber-800/60 text-xs font-bold col-span-2 sm:col-span-1"
           >
             {isBengali ? 'দর পরিবর্তন' : 'Update Rates'}
           </Button>
@@ -465,39 +465,39 @@ const JewelleryBillingPage = () => {
             </div>
 
             {/* Pill Selector: Existing / + New / Walk-in */}
-            <div className="flex text-xs bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+            <div className="w-full sm:w-auto grid grid-cols-3 sm:flex text-xs bg-slate-100 rounded-lg p-0.5 border border-slate-200">
               <button
                 type="button"
                 onClick={() => setCustomerSelectionType('EXISTING')}
-                className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                className={`text-center px-2 sm:px-3 py-1.5 sm:py-1 rounded-md font-medium transition-colors ${
                   customerSelectionType === 'EXISTING'
                     ? 'bg-emerald-600 text-white shadow-xs font-bold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {isBengali ? 'তালিকা থেকে (Existing)' : 'Existing'}
+                {isBengali ? 'তালিকা থেকে' : 'Existing'}
               </button>
               <button
                 type="button"
                 onClick={() => setCustomerSelectionType('NEW')}
-                className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                className={`text-center px-2 sm:px-3 py-1.5 sm:py-1 rounded-md font-medium transition-colors ${
                   customerSelectionType === 'NEW'
                     ? 'bg-emerald-600 text-white shadow-xs font-bold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {isBengali ? '+ নতুন গ্রাহক' : '+ New'}
+                {isBengali ? '+ নতুন' : '+ New'}
               </button>
               <button
                 type="button"
                 onClick={() => setCustomerSelectionType('WALKIN')}
-                className={`px-3 py-1 rounded-md font-medium transition-colors ${
+                className={`text-center px-2 sm:px-3 py-1.5 sm:py-1 rounded-md font-medium transition-colors ${
                   customerSelectionType === 'WALKIN'
                     ? 'bg-emerald-600 text-white shadow-xs font-bold'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {isBengali ? 'সাধারণ গ্রাহক (Walk-in)' : 'Walk-in'}
+                {isBengali ? 'সাধারণ' : 'Walk-in'}
               </button>
             </div>
           </div>

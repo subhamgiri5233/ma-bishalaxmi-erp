@@ -199,13 +199,13 @@ const JewelleryDashboardPage = () => {
           </Button>
         }
       >
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
           {recentBills.length === 0 ? (
             <div className="text-center py-8 text-slate-400 text-xs">
               {isBengali ? 'কোনো সাম্প্রতিক বিল নেই।' : 'No bills generated yet.'}
             </div>
           ) : (
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse text-xs min-w-[650px]">
               <thead>
                 <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
                   <th className="py-2.5 px-3">তারিখ</th>

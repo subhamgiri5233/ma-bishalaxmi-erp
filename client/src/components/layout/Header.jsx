@@ -96,46 +96,43 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
 
   return (
     <>
-      <header className="h-16 bg-white border-b border-slate-200/80 px-4 md:px-8 flex items-center justify-between sticky top-0 z-30 select-none">
+      <header className="h-16 bg-white border-b border-slate-200/80 px-2.5 sm:px-4 md:px-8 flex items-center justify-between sticky top-0 z-30 select-none">
         {/* Left Side: Navigation Toggle (Desktop & Mobile) + Brand/Module Switcher */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           {/* Hamburger Menu Toggle (Mobile always, and Desktop only when sidebar is collapsed) */}
           <button
             type="button"
             onClick={onToggleSidebar || onOpenMobileMenu}
-            className={`p-2 -ml-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none ${desktopSidebarOpen ? 'md:hidden' : 'block'
-              }`}
+            className={`p-1.5 sm:p-2 -ml-0.5 sm:-ml-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none shrink-0 ${
+              desktopSidebarOpen ? 'md:hidden' : 'block'
+            }`}
             aria-label="Toggle navigation menu"
             title={i18n.language === 'bn' ? 'মেনু প্রদর্শন' : 'Expand sidebar'}
           >
             <Menu className="w-5 h-5" />
           </button>
 
-          {/* Brand Name on Mobile or on Desktop when Sidebar is hidden */}
-          <span className={`font-bold text-slate-800 text-sm ${desktopSidebarOpen ? 'md:hidden' : 'inline'}`}>
-            {t('brand.name')}
-          </span>
-
           {/* Enterprise Module Switcher (Super Admin) or Module Badge */}
           {isAdmin ? (
-            <div className="flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200">
+            <div className="flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   switchModule('BUSINESS');
                   navigate('/dashboard');
                 }}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all ${activeModule === 'BUSINESS'
+                className={`flex items-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  activeModule === 'BUSINESS'
                     ? 'bg-white text-emerald-700 shadow-2xs border border-emerald-200/80'
                     : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                title="Switch to Ma Bishalaxmi Enterprise Module"
+                }`}
+                title="Ma Bishalaxmi Enterprise"
               >
-                <Store className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <Store className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span className="hidden lg:inline">
                   {i18n.language === 'bn' ? 'মা বিশালাক্ষী এন্টারপ্রাইজ' : 'Ma Bishalaxmi Enterprise'}
                 </span>
-                <span className="lg:hidden">
+                <span className="hidden sm:inline lg:hidden">
                   {i18n.language === 'bn' ? 'বিল্ডিং' : 'Enterprise'}
                 </span>
               </button>
@@ -146,17 +143,18 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
                   switchModule('JEWELLERY');
                   navigate('/jewellery/billing');
                 }}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all ${activeModule === 'JEWELLERY'
+                className={`flex items-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  activeModule === 'JEWELLERY'
                     ? 'bg-white text-amber-900 shadow-2xs border border-amber-400 font-extrabold'
                     : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                title="Switch to Maa Bishalaxmi Jewellery Works"
+                }`}
+                title="Maa Bishalaxmi Jewellery Works"
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
                 <span className="hidden lg:inline">
                   {i18n.language === 'bn' ? 'জুয়েলারি ওয়ার্কস' : 'Jewellery Works'}
                 </span>
-                <span className="lg:hidden">
+                <span className="hidden sm:inline lg:hidden">
                   {i18n.language === 'bn' ? 'জুয়েলারি' : 'Jewellery'}
                 </span>
               </button>
@@ -167,17 +165,18 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
                   switchModule('RICE_TRADING');
                   navigate('/rice/dashboard');
                 }}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all ${activeModule === 'RICE_TRADING'
+                className={`flex items-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  activeModule === 'RICE_TRADING'
                     ? 'bg-white text-amber-800 shadow-2xs border border-amber-300/80'
                     : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                title="Switch to Rice Trading Management"
+                }`}
+                title="Rice Trading"
               >
-                <Wheat className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                <Wheat className="w-4 h-4 text-amber-600 shrink-0" />
                 <span className="hidden lg:inline">
-                  {i18n.language === 'bn' ? 'ধান ব্যবসা (Rice)' : 'Rice Trading'}
+                  {i18n.language === 'bn' ? 'ধান ব্যবসা' : 'Rice Trading'}
                 </span>
-                <span className="lg:hidden">
+                <span className="hidden sm:inline lg:hidden">
                   {i18n.language === 'bn' ? 'ধান' : 'Rice'}
                 </span>
               </button>
@@ -188,17 +187,18 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
                   switchModule('FISHERY');
                   navigate('/fishery/dashboard');
                 }}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all ${activeModule === 'FISHERY'
+                className={`flex items-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  activeModule === 'FISHERY'
                     ? 'bg-white text-cyan-800 shadow-2xs border border-cyan-300/80'
                     : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                title="Switch to Fishery Management Module"
+                }`}
+                title="Fishery Management"
               >
-                <Fish className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+                <Fish className="w-4 h-4 text-cyan-600 shrink-0" />
                 <span className="hidden lg:inline">
-                  {i18n.language === 'bn' ? 'মৎস্য খামার (Fishery)' : 'Fishery'}
+                  {i18n.language === 'bn' ? 'মৎস্য খামার' : 'Fishery'}
                 </span>
-                <span className="lg:hidden">
+                <span className="hidden sm:inline lg:hidden">
                   {i18n.language === 'bn' ? 'মৎস্য' : 'Fishery'}
                 </span>
               </button>
@@ -222,16 +222,16 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
         </div>
 
         {/* Right actions: Language switcher & User profile */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {/* Language Switcher Dropdown */}
           <div className="relative" ref={langMenuRef}>
             <button
               onClick={() => setLangMenuOpen(!langMenuOpen)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors"
+              className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors"
             >
-              <Globe className="w-3.5 h-3.5 text-slate-500" />
+              <Globe className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <span>{i18n.language === 'bn' ? 'বাংলা' : 'English'}</span>
-              <ChevronDown className="w-3 h-3 text-slate-400" />
+              <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
             </button>
 
             {langMenuOpen && (

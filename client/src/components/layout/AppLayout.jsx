@@ -52,9 +52,24 @@ const AppLayout = () => {
           desktopSidebarOpen={desktopSidebarOpen}
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-5 lg:p-8 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
+
+        {/* Global Professional Footer */}
+        <footer className="mt-auto border-t border-slate-200/80 bg-white/80 backdrop-blur-xs py-3.5 px-4 sm:px-8">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-center sm:text-left">
+              <span className="font-bold text-slate-800">Ma Bishalaxmi Enterprise &amp; Jewellery Works</span>
+              <span className="text-slate-300 hidden sm:inline">•</span>
+              <span className="text-slate-600">Kakdwip, South 24 Parganas</span>
+            </div>
+            
+            <div className="text-[11px] text-slate-400 text-center sm:text-right">
+              &copy; {new Date().getFullYear()} Ma Bishalaxmi. All rights reserved.
+            </div>
+          </div>
+        </footer>
       </div>
     </div>
   );

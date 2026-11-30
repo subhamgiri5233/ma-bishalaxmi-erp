@@ -142,13 +142,13 @@ const DashboardPage = () => {
       </div>
 
       {/* Date Filter Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
-        <div className="flex flex-wrap items-center gap-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-2.5 rounded-xl border border-slate-200/80 shadow-2xs">
+        <div className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           {filterOptions.map((opt) => (
             <button
               key={opt.id}
               onClick={() => setDateRange(opt.id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-all shrink-0 ${
                 dateRange === opt.id
                   ? 'bg-brand-600 text-white shadow-2xs'
                   : 'text-slate-600 hover:bg-slate-100'
@@ -160,26 +160,26 @@ const DashboardPage = () => {
         </div>
 
         {dateRange === 'custom' && (
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
             <input
               type="date"
               value={customStart}
               onChange={(e) => setCustomStart(e.target.value)}
-              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 w-full sm:w-auto"
             />
-            <span className="text-slate-400">to</span>
+            <span className="text-slate-400 hidden sm:inline">to</span>
             <input
               type="date"
               value={customEnd}
               onChange={(e) => setCustomEnd(e.target.value)}
-              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-700"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 w-full sm:w-auto"
             />
           </div>
         )}
       </div>
 
       {/* TOP 6 KPI CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         {/* KPI 1: Sales Revenue */}
         <div className="bg-white rounded-xl border border-slate-200 border-l-4 border-l-emerald-600 p-4 shadow-xs flex flex-col justify-between">
           <div>
@@ -436,11 +436,17 @@ const DashboardPage = () => {
                 <BarChart
                   data={topProducts}
                   layout="vertical"
-                  margin={{ top: 5, right: 20, left: 40, bottom: 5 }}
+                  margin={{ top: 5, right: 15, left: 0, bottom: 5 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
                   <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} />
-                  <YAxis dataKey="name" type="category" width={140} tick={{ fontSize: 11, fill: '#334155' }} />
+                  <YAxis
+                    dataKey="name"
+                    type="category"
+                    width={105}
+                    tick={{ fontSize: 10, fill: '#334155' }}
+                    tickFormatter={(val) => (val && val.length > 14 ? `${val.substring(0, 13)}…` : val)}
+                  />
                   <Tooltip
                     formatter={(val) => (topBy === 'revenue' ? `₹${Number(val).toFixed(2)}` : `${val} units`)}
                     contentStyle={{ fontSize: '12px', borderRadius: '8px' }}

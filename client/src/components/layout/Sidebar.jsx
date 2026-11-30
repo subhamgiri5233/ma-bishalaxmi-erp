@@ -400,8 +400,8 @@ const Sidebar = ({ onClose, onToggleSidebar }) => {
             <LogOut className="w-4 h-4" />
           </button>
         </div>
-        <div className="text-[10px] text-slate-400 text-center">
-          Ma Bishalaxmi Enterprise &copy; 2026
+        <div className="pt-2 border-t border-slate-100 text-center text-[10px] text-slate-400">
+          <span>&copy; {new Date().getFullYear()} Ma Bishalaxmi</span>
         </div>
       </div>
     </aside>

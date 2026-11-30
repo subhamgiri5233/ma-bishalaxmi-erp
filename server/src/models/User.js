@@ -49,7 +49,7 @@ const userSchema = new mongoose.Schema(
     },
     allowedModules: {
       type: [String],
-      enum: ['BUSINESS', 'JEWELLERY', 'FISHERY', 'RICE_TRADING'],
+      enum: ['BUSINESS', 'JEWELLERY', 'FISHERY', 'RICE_TRADING', 'CONSOLIDATED'],
       default: ['BUSINESS']
     },
     fisheryEmployeeId: {
@@ -87,7 +87,7 @@ userSchema.methods.toJSON = function () {
   const user = this.toObject();
   delete user.passwordHash;
   if (user.role === ROLES.ADMIN) {
-    user.allowedModules = ['BUSINESS', 'JEWELLERY', 'FISHERY', 'RICE_TRADING'];
+    user.allowedModules = ['BUSINESS', 'FISHERY', 'RICE_TRADING', 'CONSOLIDATED'];
   }
   return user;
 };

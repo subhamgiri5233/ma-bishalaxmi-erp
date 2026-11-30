@@ -133,35 +133,37 @@ const Modal = ({ isOpen, onClose, title, subtitle, children, maxWidth = 'max-w-l
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
+      <div className="flex min-h-full items-center justify-center p-2.5 sm:p-4 text-center">
         {/* Backdrop (Lightened so background content is legible when modal is dragged aside) */}
         <div
-          className="fixed inset-0 bg-slate-900/30 backdrop-blur-xs transition-opacity"
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
           onClick={onClose}
         />
 
         {/* Draggable Modal Window Container */}
         <div
           style={{
-            transform: `translate3d(${position.x}px, ${position.y}px, 0)`,
+            transform: typeof window !== 'undefined' && window.innerWidth >= 640
+              ? `translate3d(${position.x}px, ${position.y}px, 0)`
+              : 'none',
             transition: isDragging ? 'none' : 'transform 0.05s ease-out'
           }}
-          className={`relative overflow-hidden rounded-2xl bg-white text-left shadow-2xl w-full ${maxWidth} my-8`}
+          className={`relative overflow-hidden rounded-2xl bg-white text-left shadow-2xl w-full ${maxWidth} my-2 sm:my-8 max-h-[94vh] flex flex-col`}
         >
           {/* Draggable Title Bar / Header */}
           <div
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
             onDoubleClick={handleResetPosition}
-            className={`flex items-center justify-between border-b border-slate-100 px-6 py-4 select-none ${
+            className={`flex items-center justify-between border-b border-slate-100 px-4 sm:px-6 py-3.5 sm:py-4 select-none shrink-0 ${
               isDragging ? 'cursor-grabbing bg-slate-50' : 'cursor-grab bg-white'
             }`}
             title="Click and hold to move window (Double-click to center)"
           >
             <div className="flex items-center gap-2.5 min-w-0 pr-2">
-              <GripHorizontal className="w-4 h-4 text-slate-400 shrink-0" />
+              <GripHorizontal className="w-4 h-4 text-slate-400 shrink-0 hidden sm:block" />
               <div className="min-w-0 truncate">
-                {title && <h3 className="text-base font-semibold text-slate-800 truncate">{title}</h3>}
+                {title && <h3 className="text-sm sm:text-base font-semibold text-slate-800 truncate">{title}</h3>}
                 {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
               </div>
             </div>
@@ -171,7 +173,7 @@ const Modal = ({ isOpen, onClose, title, subtitle, children, maxWidth = 'max-w-l
                 <button
                   type="button"
                   onClick={handleResetPosition}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus:outline-none hidden sm:block"
                   title="Reset window position to center"
                 >
                   <RotateCcw className="h-4 w-4" />
@@ -189,7 +191,7 @@ const Modal = ({ isOpen, onClose, title, subtitle, children, maxWidth = 'max-w-l
           </div>
 
           {/* Modal Form / Body */}
-          <div className="px-6 py-5">{children}</div>
+          <div className="px-4 sm:px-6 py-4 sm:py-5 overflow-y-auto">{children}</div>
         </div>
       </div>
     </div>

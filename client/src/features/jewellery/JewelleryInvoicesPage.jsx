@@ -252,7 +252,7 @@ const JewelleryInvoicesPage = () => {
         </div>
 
         {/* Bills Table */}
-        <div className="mt-4 overflow-x-auto">
+        <div className="mt-4 overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
           {loading ? (
             <div className="text-center py-12 text-slate-400 text-xs">Loading bills...</div>
           ) : bills.length === 0 ? (
@@ -260,7 +260,7 @@ const JewelleryInvoicesPage = () => {
               {isBengali ? 'কোনো জুয়েলারি বিল পাওয়া যায়নি।' : 'No jewellery bills found.'}
             </div>
           ) : (
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse text-xs min-w-[780px]">
               <thead>
                 <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
                   <th className="py-3 px-4">{isBengali ? 'তারিখ' : 'Date'}</th>
