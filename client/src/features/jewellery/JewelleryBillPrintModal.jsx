@@ -1,0 +1,615 @@
+import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Printer,
+  Download,
+  X,
+  Sparkles,
+  Store,
+  FileText,
+  CheckCircle2,
+  Loader2
+} from 'lucide-react';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
+import Button from '../../components/common/Button';
+import { numberToWordsClean } from '../../utils/numberToWords';
+
+const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
+  const { i18n } = useTranslation();
+  const isBengali = i18n.language === 'bn';
+
+  // Format: 'COMPUTERIZED' (Standard English commercial invoice matching Image 2) or 'THERMAL' (80mm POS slip)
+  const [printFormat, setPrintFormat] = useState('COMPUTERIZED');
+  const [downloading, setDownloading] = useState(false);
+
+  if (!isOpen || !bill) return null;
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleDownloadPdf = async () => {
+    const element = document.getElementById('computerized-jewellery-invoice');
+    if (!element) return;
+    try {
+      setDownloading(true);
+      const canvas = await html2canvas(element, {
+        scale: 2.5, // High resolution for crisp print
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#FFFFFF',
+        windowWidth: 1024
+      });
+      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      
+      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 295));
+      pdf.save(`MAA_BISHALAXMI_JEWELLERY_${bill.billNumber || 'INVOICE'}.pdf`);
+    } catch (err) {
+      console.error('PDF generation error:', err);
+      alert('Could not download PDF. You can also click Print Bill and choose "Save as PDF".');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const billDateObj = new Date(bill.billDate || bill.createdAt || Date.now());
+  const formattedDate = billDateObj.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  });
+  const formattedTime = billDateObj.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+
+  const items = bill.items || [];
+  const isDue = bill.remainingDueAmount && bill.remainingDueAmount > 0;
+  const hasOldGold = bill.oldGoldExchange && bill.oldGoldExchange.hasExchange;
+
+  // Fill up to at least 13 rows so the printed bill fills the entire A4 page gracefully
+  const fillerRowCount = Math.max(0, 13 - items.length);
+  const fillerRows = Array.from({ length: fillerRowCount });
+
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:p-0 print:bg-white print:static print:overflow-visible">
+      {/* BULLETPROOF PRINT STYLING: Ensures ONLY the bill prints and background page NEVER leaks */}
+      <style>{`
+        @media print {
+          /* Hide EVERYTHING in the DOM by default */
+          body * {
+            visibility: hidden !important;
+          }
+          /* Expose only the invoice root container and its children */
+          #jewellery-invoice-printable-root,
+          #jewellery-invoice-printable-root * {
+            visibility: visible !important;
+          }
+          #jewellery-invoice-printable-root {
+            position: fixed !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100vw !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: white !important;
+            z-index: 9999999 !important;
+          }
+          #computerized-jewellery-invoice {
+            box-shadow: none !important;
+            border: 1px solid #8B5A2B !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-height: 275mm !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+            padding: 5mm 8mm !important;
+            margin: 0 auto !important;
+            box-sizing: border-box !important;
+          }
+          .print-hidden,
+          .print\\:hidden {
+            display: none !important;
+            visibility: hidden !important;
+          }
+          @page {
+            size: A4 portrait;
+            margin: 6mm 8mm;
+          }
+        }
+      `}</style>
+
+      <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden print:shadow-none print:border-none print:max-w-none print:w-full print:rounded-none">
+        
+        {/* ========================================================================= */}
+        {/* MODAL CONTROL HEADER (Hidden on print)                                    */}
+        {/* ========================================================================= */}
+        <div className="flex flex-wrap items-center justify-between px-5 py-3.5 bg-slate-50 border-b border-slate-200 print:hidden gap-3">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="font-bold text-slate-900 text-sm">
+                MAA BISHALAXMI JEWELLERY WORKS
+              </h2>
+              <span className="text-[11px] text-amber-800 font-mono font-bold">
+                Invoice No: {bill.billNumber}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Format Switcher */}
+            <div className="flex bg-slate-200/80 p-0.5 rounded-lg text-xs font-medium">
+              <button
+                type="button"
+                onClick={() => setPrintFormat('COMPUTERIZED')}
+                className={`px-3 py-1.5 rounded-md transition-all flex items-center gap-1.5 ${
+                  printFormat === 'COMPUTERIZED'
+                    ? 'bg-white text-amber-900 shadow-2xs font-bold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="Exact Computerized Invoice Format"
+              >
+                <FileText className="w-3.5 h-3.5 text-amber-600" />
+                <span>Computerized Bill (Standard)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPrintFormat('THERMAL')}
+                className={`px-3 py-1.5 rounded-md transition-all flex items-center gap-1.5 ${
+                  printFormat === 'THERMAL'
+                    ? 'bg-white text-amber-900 shadow-2xs font-bold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="80mm POS Thermal Slip Format"
+              >
+                <Store className="w-3.5 h-3.5 text-slate-700" />
+                <span>POS 80mm Slip</span>
+              </button>
+            </div>
+
+            {/* DOWNLOAD PDF BUTTON */}
+            {printFormat === 'COMPUTERIZED' && (
+              <Button
+                variant="outline"
+                icon={downloading ? Loader2 : Download}
+                onClick={handleDownloadPdf}
+                disabled={downloading}
+                size="sm"
+                className="border-amber-600 text-amber-900 hover:bg-amber-50 font-bold"
+              >
+                {downloading ? 'Downloading...' : 'Download PDF'}
+              </Button>
+            )}
+
+            {/* PRINT BUTTON */}
+            <Button
+              variant="primary"
+              icon={Printer}
+              onClick={handlePrint}
+              size="sm"
+              className="bg-amber-600 hover:bg-amber-700 text-white font-bold"
+            >
+              Print Bill
+            </Button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* ========================================================================= */}
+        {/* PRINTABLE CONTAINER (Protected with unique ID for print isolation)        */}
+        {/* ========================================================================= */}
+        <div
+          id="jewellery-invoice-printable-root"
+          className="p-4 sm:p-8 max-h-[85vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-0 bg-slate-100/50 print:bg-white flex justify-center"
+        >
+
+          {/* ========================================================================= */}
+          {/* FORMAT 1: COMPUTERIZED INVOICE (EXACT REPLICA OF USER UPLOADED FORMAT)   */}
+          {/* ========================================================================= */}
+          {printFormat === 'COMPUTERIZED' && (
+            <div
+              id="computerized-jewellery-invoice"
+              className="w-full max-w-[720px] bg-white border border-[#8B5A2B] shadow-xl p-5 sm:p-7 text-slate-900 font-sans print:shadow-none print:border print:border-[#8B5A2B] print:p-2 print:max-w-none print:w-full relative flex flex-col justify-between"
+              style={{ minHeight: '980px' }}
+            >
+              <div className="flex-1 flex flex-col">
+                {/* TOP ARCH BANNER (Golden gradient curved arch from template) */}
+                <div className="w-full h-11 mb-2 overflow-hidden flex justify-center">
+                  <img
+                    src="/assets/jewellery/header_arch.jpg"
+                    alt="Decorative Header"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+
+                {/* SHOP HEADER (Clean layout without dashed border, matching computerized invoice) */}
+                <div
+                  className="py-2 px-2 sm:px-3 relative flex items-center justify-between"
+                >
+                {/* Shop Details with Proper Spelling */}
+                <div className="flex-1 text-center pr-3">
+                  <h1
+                    className="text-xl sm:text-2xl font-black tracking-wide uppercase"
+                    style={{
+                      fontFamily: "'Georgia', 'Times New Roman', serif",
+                      color: '#7A3E14',
+                      letterSpacing: '0.04em'
+                    }}
+                  >
+                    MAA BISHALAXMI JEWELLERY WORKS
+                  </h1>
+                  <p className="text-xs sm:text-sm font-semibold text-slate-800 mt-1">
+                    Prop. Pritam Maity
+                  </p>
+                  <p className="text-xs text-slate-700 mt-0.5">
+                    Kakdwip (Radhagobinda Bhavan), South 24 Parganas
+                  </p>
+                  <p className="text-xs font-semibold text-slate-900 mt-0.5">
+                    Mob. 9832104647 / 8927797623
+                  </p>
+                </div>
+
+                {/* Model Photo Frame on the right */}
+                <div className="w-[85px] sm:w-[95px] h-[100px] sm:h-[110px] flex-shrink-0 border border-[#8B5A2B] shadow-2xs rounded-xs overflow-hidden bg-amber-50">
+                  <img
+                    src="/assets/jewellery/jewellery_model.jpg"
+                    alt="Maa Bishalaxmi Jewellery Works"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              </div>
+
+              {/* CUSTOMER & INVOICE META BOX (2-column bordered container) */}
+              <div className="mt-3 border border-[#8B5A2B] grid grid-cols-2 divide-x divide-[#8B5A2B] text-xs">
+                {/* Left: Customer Info */}
+                <div className="divide-y divide-[#8B5A2B]">
+                  <div className="px-3 py-1.5 flex items-center gap-2">
+                    <span className="font-semibold text-slate-700 w-24 flex-shrink-0">Name:</span>
+                    <span className="font-bold text-slate-900 truncate">{bill.customerName || '—'}</span>
+                  </div>
+                  <div className="px-3 py-1.5 flex items-center gap-2">
+                    <span className="font-semibold text-slate-700 w-24 flex-shrink-0">Address:</span>
+                    <span className="text-slate-900 truncate">{bill.village || '—'}</span>
+                  </div>
+                  <div className="px-3 py-1.5 flex items-center gap-2">
+                    <span className="font-semibold text-slate-700 w-24 flex-shrink-0">Phone Number:</span>
+                    <span className="font-mono text-slate-900">{bill.customerMobile || '—'}</span>
+                  </div>
+                </div>
+
+                {/* Right: Invoice Info */}
+                <div className="divide-y divide-[#8B5A2B]">
+                  <div className="px-3 py-1 text-center">
+                    <span
+                      className="font-black text-sm uppercase tracking-widest"
+                      style={{
+                        fontFamily: "'Georgia', 'Times New Roman', serif",
+                        color: '#7A3E14'
+                      }}
+                    >
+                      INVOICE
+                    </span>
+                  </div>
+                  <div className="px-3 py-1.5 flex items-center justify-between">
+                    <span className="font-semibold text-slate-700">Invoice No.:</span>
+                    <span className="font-mono font-bold text-slate-900">{bill.billNumber}</span>
+                  </div>
+                  <div className="px-3 py-1.5 flex items-center justify-between">
+                    <span className="font-semibold text-slate-700">Invoice Date:</span>
+                    <span className="font-medium text-slate-900">{formattedDate}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* MAIN ITEMS TABLE WITH WATERMARK BACKGROUND (Matching Image 2) */}
+              <div className="mt-2.5 border border-[#8B5A2B] relative overflow-hidden bg-white">
+                {/* Centered Subtle Watermark of Gold Bangles */}
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-25">
+                  <img
+                    src="/assets/jewellery/bangles_watermark.png"
+                    alt=""
+                    className="w-80 max-w-[85%] object-contain"
+                  />
+                </div>
+
+                <table className="w-full border-collapse text-xs relative z-10">
+                  <thead>
+                    <tr className="border-b border-[#8B5A2B] text-slate-900 font-bold bg-[#FAF6EE]">
+                      <th className="w-12 py-2 text-center border-r border-[#8B5A2B]">Sl. No.</th>
+                      <th className="py-2 px-3 text-center border-r border-[#8B5A2B]">Description</th>
+                      <th className="w-14 py-2 text-center border-r border-[#8B5A2B]">Qty.</th>
+                      <th className="w-20 py-2 text-center border-r border-[#8B5A2B]">Weight</th>
+                      <th className="w-24 py-2 text-center border-r border-[#8B5A2B]">Rate</th>
+                      <th className="w-28 py-2 text-center">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {/* Real items */}
+                    {items.map((it, idx) => (
+                      <tr
+                        key={'item-' + idx}
+                        style={{ borderBottom: '1px dotted #94a3b8' }}
+                        className="h-8 hover:bg-amber-50/20"
+                      >
+                        <td className="text-center font-mono text-slate-700 border-r border-[#8B5A2B]">
+                          {idx + 1}
+                        </td>
+                        <td className="px-3 py-1 border-r border-[#8B5A2B]">
+                          <span className="font-bold text-slate-900">{it.ornamentType}</span>
+                          {it.purity && (
+                            <span className="text-[10px] text-slate-500 ml-1.5 font-normal">
+                              ({it.purity}
+                              {it.hallmarkHUID ? ` - HUID: ${it.hallmarkHUID}` : ''})
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-center font-mono text-slate-800 border-r border-[#8B5A2B]">
+                          {it.quantity || 1}
+                        </td>
+                        <td className="text-right px-2 font-mono text-slate-900 border-r border-[#8B5A2B]">
+                          {Number(it.netWeight || it.grossWeight).toFixed(3)}g
+                        </td>
+                        <td className="text-right px-2 font-mono text-slate-800 border-r border-[#8B5A2B]">
+                          ₹{Number(it.metalRatePerGram).toLocaleString('en-IN')}
+                        </td>
+                        <td className="text-right px-3 font-mono font-bold text-slate-900">
+                          ₹{Number(it.itemTotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    ))}
+
+                    {/* Dotted filler rows so invoice layout is filled down like real template */}
+                    {fillerRows.map((_, fIdx) => (
+                      <tr
+                        key={'filler-' + fIdx}
+                        style={{ borderBottom: '1px dotted #cbd5e1' }}
+                        className="h-8"
+                      >
+                        <td className="border-r border-[#8B5A2B]">&nbsp;</td>
+                        <td className="border-r border-[#8B5A2B]">&nbsp;</td>
+                        <td className="border-r border-[#8B5A2B]">&nbsp;</td>
+                        <td className="border-r border-[#8B5A2B]">&nbsp;</td>
+                        <td className="border-r border-[#8B5A2B]">&nbsp;</td>
+                        <td>&nbsp;</td>
+                      </tr>
+                    ))}
+
+                    {/* Total Row matching template */}
+                    <tr className="border-t border-[#8B5A2B] bg-[#FAF6EE]">
+                      <td colSpan={4} className="border-r border-[#8B5A2B] py-1.5 px-3"></td>
+                      <td className="border-r border-[#8B5A2B] py-1.5 px-2 text-center font-bold text-slate-900 text-sm">
+                        Total
+                      </td>
+                      <td className="py-1.5 px-3 text-right font-bold text-slate-900 text-sm font-mono">
+                        ₹{Number(bill.finalBillAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* RUPEES IN WORDS ROW (Matching template underneath table) */}
+              <div className="border-x border-b border-[#8B5A2B] px-3 py-2 text-xs flex items-center bg-white">
+                <span className="font-semibold text-slate-700 mr-2 whitespace-nowrap">
+                  Rupees in words:
+                </span>
+                <span
+                  className="italic font-bold text-slate-900 tracking-wide"
+                  style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}
+                >
+                  {numberToWordsClean(bill.finalBillAmount || 0)}
+                </span>
+              </div>
+
+              {/* OLD GOLD / PAYMENT BREAKDOWN STRIP */}
+              {(hasOldGold || isDue || bill.discountAmount > 0) && (
+                <div className="mt-2.5 px-3 py-2 bg-amber-50/60 border border-amber-200 rounded text-[11px] text-slate-800 flex flex-wrap justify-between items-center gap-2">
+                  {hasOldGold && (
+                    <div className="flex items-center gap-1 font-medium">
+                      <span>🔄 Old Gold Adj:</span>
+                      <strong className="text-emerald-800 font-mono">
+                        -₹{Number(bill.oldGoldExchange.exchangeValue || 0).toLocaleString('en-IN')}
+                      </strong>
+                      <span className="text-[10px] text-slate-500">
+                        ({bill.oldGoldExchange.grossWeight}g {bill.oldGoldExchange.description || ''})
+                      </span>
+                    </div>
+                  )}
+
+                  {bill.discountAmount > 0 && (
+                    <div className="font-medium text-emerald-800">
+                      Discount: <strong>-₹{Number(bill.discountAmount).toLocaleString('en-IN')}</strong>
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2 ml-auto">
+                    <span>
+                      Paid: <strong>₹{Number(bill.instantPaidAmount || 0).toLocaleString('en-IN')}</strong> ({bill.paymentMethod})
+                    </span>
+                    {isDue ? (
+                      <span className="bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded font-bold">
+                        Due: ₹{Number(bill.remainingDueAmount).toLocaleString('en-IN')}
+                      </span>
+                    ) : (
+                      <span className="text-emerald-700 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" /> Paid in Full
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+              </div>
+
+              {/* FOOTER SIGNATURES */}
+              <div className="flex justify-between items-end pt-12 px-6 pb-2">
+                <div className="w-52 text-center">
+                  <div className="border-t border-slate-900 mb-1.5"></div>
+                  <span className="text-xs font-semibold text-slate-800">Customer Signature</span>
+                </div>
+                <div className="w-52 text-center">
+                  <div className="border-t border-slate-900 mb-1.5"></div>
+                  <span className="text-xs font-semibold text-slate-800">Authorize Signature</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* FORMAT 2: THERMAL 80mm POS COUNTER SLIP FORMAT                            */}
+          {/* ========================================================================= */}
+          {printFormat === 'THERMAL' && (
+            <div
+              id="thermal-jewellery-receipt"
+              className="w-full max-w-[340px] bg-white border border-slate-300 shadow-md p-4 text-slate-900 font-mono text-[11px] leading-tight print:shadow-none print:border-none print:p-2 print:max-w-none print:w-[78mm] print:m-0"
+              style={{ fontFamily: "'Courier New', Courier, monospace" }}
+            >
+              <div className="text-center pb-2 border-b-2 border-dashed border-slate-800">
+                <div className="text-xs font-black uppercase mt-0.5">
+                  MAA BISHALAXMI JEWELLERY WORKS
+                </div>
+                <div className="text-[9px]">Kakdwip (Radhagobinda Bhavan), South 24 Parganas</div>
+                <div className="text-[9px] font-bold">Mob: 9832104647 / 8927797623</div>
+                <div className="text-[9px] mt-0.5 font-bold uppercase">
+                  *** 916 HALLMARK JEWELLERY ***
+                </div>
+              </div>
+
+              <div className="py-2 border-b border-dashed border-slate-800 text-[10px] space-y-0.5">
+                <div className="flex justify-between">
+                  <span>BILL NO:</span>
+                  <span className="font-bold">{bill.billNumber}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>DATE:</span>
+                  <span>{formattedDate} {formattedTime}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>CUSTOMER:</span>
+                  <span className="font-bold truncate max-w-[170px]">{bill.customerName || 'Walk-in'}</span>
+                </div>
+                {bill.customerMobile && (
+                  <div className="flex justify-between">
+                    <span>MOBILE:</span>
+                    <span>{bill.customerMobile}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Items Table */}
+              <table className="w-full text-left text-[10px] my-2 border-collapse">
+                <thead>
+                  <tr className="border-b border-dashed border-slate-800">
+                    <th className="pb-1 text-left">ITEM</th>
+                    <th className="pb-1 text-right">NET WT</th>
+                    <th className="pb-1 text-right">RATE</th>
+                    <th className="pb-1 text-right">TOTAL</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-dashed divide-slate-300">
+                  {items.map((it, idx) => (
+                    <tr key={idx} className="align-top">
+                      <td className="py-1 pr-1 font-bold">
+                        <div className="truncate max-w-[120px]">{it.ornamentType}</div>
+                        <div className="text-[8px] text-slate-600 font-normal">
+                          {it.purity} {it.hallmarkHUID ? `[${it.hallmarkHUID}]` : ''}
+                        </div>
+                      </td>
+                      <td className="py-1 text-right whitespace-nowrap">{Number(it.netWeight).toFixed(3)}g</td>
+                      <td className="py-1 text-right whitespace-nowrap">{it.metalRatePerGram}</td>
+                      <td className="py-1 text-right font-bold whitespace-nowrap">₹{it.itemTotal}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="border-b-2 border-dashed border-slate-800 my-1.5"></div>
+
+              {/* Totals */}
+              <div className="space-y-1 text-[11px]">
+                <div className="flex justify-between">
+                  <span>GROSS VALUE:</span>
+                  <span className="font-bold">₹{bill.grossBillAmount}</span>
+                </div>
+
+                {hasOldGold && (
+                  <div className="flex justify-between text-slate-700">
+                    <span>OLD GOLD ADJ:</span>
+                    <span className="font-bold">-₹{bill.oldGoldExchange.exchangeValue}</span>
+                  </div>
+                )}
+
+                {bill.discountAmount > 0 && (
+                  <div className="flex justify-between text-slate-700">
+                    <span>DISCOUNT:</span>
+                    <span className="font-bold">-₹{bill.discountAmount}</span>
+                  </div>
+                )}
+
+                <div className="flex justify-between text-xs font-black border-t border-dashed border-slate-800 pt-1">
+                  <span>FINAL TOTAL:</span>
+                  <span>₹{bill.finalBillAmount}</span>
+                </div>
+
+                <div className="flex justify-between">
+                  <span>PAID AMOUNT:</span>
+                  <span className="font-bold">₹{bill.instantPaidAmount}</span>
+                </div>
+
+                {isDue ? (
+                  <div className="border border-dashed border-slate-900 p-1 rounded my-1 flex justify-between font-bold text-rose-800">
+                    <span>DUE:</span>
+                    <span>₹{bill.remainingDueAmount}</span>
+                  </div>
+                ) : (
+                  <div className="text-center font-bold text-[10px] text-slate-800 py-0.5">
+                    *** FULLY PAID ***
+                  </div>
+                )}
+
+                <div className="flex justify-between text-[10px] text-slate-600 pt-0.5">
+                  <span>MODE:</span>
+                  <span className="font-bold uppercase">{bill.paymentMethod}</span>
+                </div>
+              </div>
+
+              {/* Signatures */}
+              <div className="mt-5 pt-3 border-t border-dashed border-slate-600 flex justify-between text-[9px]">
+                <div className="w-[45%] border-t border-dotted border-slate-600 text-center pt-1">
+                  Customer Sign
+                </div>
+                <div className="w-[45%] border-t border-dotted border-slate-600 text-center pt-1 font-bold">
+                  Authorized Sign
+                </div>
+              </div>
+
+              <div className="text-center text-[9px] text-slate-600 mt-3 pt-1 border-t border-dashed border-slate-400">
+                *** THANK YOU! VISIT AGAIN ***
+              </div>
+            </div>
+          )}
+
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default JewelleryBillPrintModal;

@@ -1,0 +1,1187 @@
+import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  TrendingUp,
+  Plus,
+  Search,
+  Calendar,
+  AlertCircle,
+  Eye,
+  RotateCcw,
+  CheckCircle2,
+  PenTool,
+  CreditCard,
+  Banknote,
+  User,
+  RefreshCw,
+  Trash2,
+  Layers,
+  Receipt,
+  Printer
+} from 'lucide-react';
+import SaleReceiptPrintModal from './SaleReceiptPrintModal';
+import { saleService } from '../../services/saleService';
+import { categoryService } from '../../services/categoryService';
+import { customerService } from '../../services/customerService';
+import { useAuth } from '../../context/AuthContext';
+import Card from '../../components/common/Card';
+import Button from '../../components/common/Button';
+import Input from '../../components/common/Input';
+import Badge from '../../components/common/Badge';
+import Modal from '../../components/common/Modal';
+import SignaturePad from '../../components/common/SignaturePad';
+
+const SalesPage = () => {
+  const { t, i18n } = useTranslation();
+  const { user, hasRole, hasPermission } = useAuth();
+  const canRecord = hasRole('ADMIN') || hasPermission('canRecordSales');
+  const isAdmin = hasRole('ADMIN');
+
+  const [sales, setSales] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [paymentTypeFilter, setPaymentTypeFilter] = useState('');
+  const [summary, setSummary] = useState({
+    totalRevenue: 0,
+    totalAmountPaid: 0,
+    totalDueAmount: 0,
+    totalGrossProfit: 0
+  });
+
+  // Modals
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [selectedSale, setSelectedSale] = useState(null);
+  const [printingSale, setPrintingSale] = useState(null);
+  const [cancellingSale, setCancellingSale] = useState(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelLoading, setCancelLoading] = useState(false);
+
+  // Form states
+  const [customerSelectionType, setCustomerSelectionType] = useState('EXISTING'); // 'EXISTING', 'NEW', 'WALKIN'
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [customCustomerName, setCustomCustomerName] = useState('');
+  const [customCustomerMobile, setCustomCustomerMobile] = useState('');
+  const [salesDate, setSalesDate] = useState(new Date().toISOString().split('T')[0]);
+
+  // Multi-Category Cart Items Array: [{ id, categoryId, quantity, sellingRate }]
+  const [cartItems, setCartItems] = useState([
+    { id: 1, categoryId: '', quantity: '', sellingRate: '' }
+  ]);
+
+  // Payment states
+  const [paymentType, setPaymentType] = useState('INSTANT'); // 'INSTANT' or 'CREDIT'
+  const [instantMethod, setInstantMethod] = useState('CASH'); // 'CASH' or 'ONLINE'
+  const [utrNumber, setUtrNumber] = useState('');
+  const [receivedBy, setReceivedBy] = useState(user?.name || '');
+  const [signatureData, setSignatureData] = useState('');
+
+  // Credit states
+  const [creditPaidNow, setCreditPaidNow] = useState('');
+  const [creditDueDate, setCreditDueDate] = useState('');
+
+  const [notes, setNotes] = useState('');
+  const [formError, setFormError] = useState('');
+  const [formLoading, setFormLoading] = useState(false);
+
+  const activeCustomer = customers.find((c) => c._id === selectedCustomerId);
+
+  // Cart Calculations
+  const calculatedGrandTotal = Number(
+    cartItems
+      .reduce((sum, it) => sum + (Number(it.quantity || 0) * Number(it.sellingRate || 0)), 0)
+      .toFixed(2)
+  );
+
+  const numCreditPaid = Number(creditPaidNow || 0);
+  const calculatedDue = paymentType === 'CREDIT' ? Math.max(0, Number((calculatedGrandTotal - numCreditPaid).toFixed(2))) : 0;
+
+  // Check if any cart row has insufficient stock
+  const hasInsufficientStock = cartItems.some((it) => {
+    if (!it.categoryId || !it.quantity) return false;
+    const cat = categories.find((c) => c._id === it.categoryId);
+    return cat ? Number(it.quantity) > Number(cat.currentStock || 0) : false;
+  });
+
+  const fetchSales = async () => {
+    try {
+      setLoading(true);
+      const params = {};
+      if (search) params.search = search;
+      if (startDate) params.startDate = startDate;
+      if (endDate) params.endDate = endDate;
+      if (paymentTypeFilter) params.paymentType = paymentTypeFilter;
+
+      const res = await saleService.getSales(params);
+      if (res.success && res.data) {
+        setSales(res.data.sales || []);
+        if (res.data.summary) {
+          setSummary(res.data.summary);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch sales:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchDependencies = async () => {
+    try {
+      const [catRes, custRes] = await Promise.all([
+        categoryService.getCategories({ status: 'ACTIVE' }),
+        customerService.getCustomers({ limit: 100 })
+      ]);
+      if (catRes.success && catRes.data?.categories) setCategories(catRes.data.categories);
+      if (custRes.success && custRes.data?.customers) setCustomers(custRes.data.customers);
+    } catch (err) {
+      console.error('Failed to load dependencies:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchSales();
+    fetchDependencies();
+  }, [search, startDate, endDate, paymentTypeFilter]);
+
+  const handleOpenAddModal = () => {
+    setCustomerSelectionType('EXISTING');
+    setSelectedCustomerId(customers[0]?._id || '');
+    setCustomCustomerName('');
+    setCustomCustomerMobile('');
+    setSalesDate(new Date().toISOString().split('T')[0]);
+
+    // Initial item row
+    setCartItems([
+      { id: Date.now(), categoryId: categories[0]?._id || '', quantity: '', sellingRate: '' }
+    ]);
+
+    setPaymentType('INSTANT');
+    setInstantMethod('CASH');
+    setUtrNumber('');
+    setReceivedBy(user?.name || '');
+    setSignatureData('');
+    setCreditPaidNow('');
+    setCreditDueDate('');
+    setNotes('');
+    setFormError('');
+    setIsAddModalOpen(true);
+  };
+
+  // Cart operations
+  const handleAddCartRow = () => {
+    setCartItems((prev) => [
+      ...prev,
+      { id: Date.now(), categoryId: categories[0]?._id || '', quantity: '', sellingRate: '' }
+    ]);
+  };
+
+  const handleRemoveCartRow = (rowId) => {
+    if (cartItems.length <= 1) return;
+    setCartItems((prev) => prev.filter((r) => r.id !== rowId));
+  };
+
+  const handleUpdateCartRow = (rowId, field, value) => {
+    setCartItems((prev) =>
+      prev.map((r) => (r.id === rowId ? { ...r, [field]: value } : r))
+    );
+  };
+
+  const handleCreateSale = async (e) => {
+    e.preventDefault();
+    setFormError('');
+
+    if (cartItems.length === 0) {
+      setFormError(i18n.language === 'bn' ? 'কমপক্ষে একটি ক্যাটাগরি পণ্য যোগ করুন' : 'Please add at least one category item');
+      return;
+    }
+
+    // Validate each cart item
+    for (let i = 0; i < cartItems.length; i++) {
+      const it = cartItems[i];
+      if (!it.categoryId) {
+        setFormError(i18n.language === 'bn' ? `পণ্য #${i + 1} এর ক্যাটাগরি নির্বাচন করুন` : `Select category for item #${i + 1}`);
+        return;
+      }
+      const qty = Number(it.quantity);
+      if (!qty || qty <= 0) {
+        setFormError(i18n.language === 'bn' ? `পণ্য #${i + 1} এর সঠিক পরিমাণ লিখুন` : `Enter valid quantity for item #${i + 1}`);
+        return;
+      }
+      const rate = Number(it.sellingRate);
+      if (rate < 0 || it.sellingRate === '') {
+        setFormError(i18n.language === 'bn' ? `পণ্য #${i + 1} এর সঠিক বিক্রয় দর লিখুন` : `Enter valid rate for item #${i + 1}`);
+        return;
+      }
+      const cat = categories.find((c) => c._id === it.categoryId);
+      if (cat && qty > (cat.currentStock || 0)) {
+        setFormError(
+          i18n.language === 'bn'
+            ? `'${cat.name}' এর স্টক ঘাটতি! উপলব্ধ স্টক: ${cat.currentStock} ${cat.unit}, বিক্রয়ের পরিমাণ: ${qty} ${cat.unit}`
+            : `Insufficient stock for '${cat.name}'. Available: ${cat.currentStock} ${cat.unit}, requested: ${qty} ${cat.unit}`
+        );
+        return;
+      }
+    }
+
+    // Resolve Customer
+    let custId = null;
+    let custName = '';
+    let custMobile = '';
+
+    if (customerSelectionType === 'EXISTING' && activeCustomer) {
+      custId = activeCustomer._id;
+      custName = activeCustomer.name;
+      custMobile = activeCustomer.mobileNumber;
+    } else if (customerSelectionType === 'NEW') {
+      if (!customCustomerName.trim()) {
+        setFormError(i18n.language === 'bn' ? 'গ্রাহকের নাম আবশ্যক' : 'Customer name is required');
+        return;
+      }
+      custName = customCustomerName.trim();
+      custMobile = customCustomerMobile.trim();
+    } else {
+      custName = i18n.language === 'bn' ? 'সাধারণ নগদ গ্রাহক' : 'Walk-in Customer';
+    }
+
+    if (paymentType === 'INSTANT' && instantMethod === 'ONLINE' && !utrNumber.trim()) {
+      setFormError(i18n.language === 'bn' ? 'অনলাইন পেমেন্টের UTR নম্বর আবশ্যক' : 'UTR / Transaction Reference is required');
+      return;
+    }
+
+    try {
+      setFormLoading(true);
+
+      const itemsPayload = cartItems.map((it) => ({
+        categoryId: it.categoryId,
+        quantity: Number(it.quantity),
+        sellingRate: Number(it.sellingRate)
+      }));
+
+      const payload = {
+        items: itemsPayload,
+        customerId: custId,
+        customerName: custName,
+        customerMobile: custMobile,
+        salesDate,
+        paymentType,
+        paymentMethod: paymentType === 'INSTANT' ? instantMethod : 'CREDIT',
+        amountPaid: paymentType === 'INSTANT' ? calculatedGrandTotal : numCreditPaid,
+        dueAmount: calculatedDue,
+        dueDate: creditDueDate || null,
+        onlineDetails: {
+          utrNumber: utrNumber.trim(),
+          paymentStatus: 'COMPLETED'
+        },
+        offlineDetails: {
+          receivedBy: receivedBy.trim(),
+          signatureData
+        },
+        creditDetails: {
+          paidNow: numCreditPaid,
+          remainingDue: calculatedDue,
+          dueDate: creditDueDate || null
+        },
+        notes: notes.trim()
+      };
+
+      const res = await saleService.createSale(payload);
+      if (res.success) {
+        setIsAddModalOpen(false);
+        fetchSales();
+        fetchDependencies(); // Refresh category stocks & customer balance
+        if (res.data?.sale) {
+          setPrintingSale(res.data.sale);
+        }
+      }
+    } catch (err) {
+      setFormError(err.message || 'Failed to record sale');
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  const handleCancelSale = async (e) => {
+    e.preventDefault();
+    if (!cancellingSale || !cancelReason.trim()) return;
+
+    try {
+      setCancelLoading(true);
+      await saleService.cancelSale(cancellingSale._id, cancelReason);
+      setCancellingSale(null);
+      setCancelReason('');
+      fetchSales();
+      fetchDependencies();
+    } catch (err) {
+      alert(err.message || 'Failed to cancel sale');
+    } finally {
+      setCancelLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <TrendingUp className="w-6 h-6 text-brand-600" />
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+              {i18n.language === 'bn' ? 'বিক্রয় ও বিলিং ব্যবস্থাপনা' : 'Sales & Invoicing'}
+            </h1>
+          </div>
+          <p className="text-sm text-slate-500 mt-1">
+            {i18n.language === 'bn'
+              ? 'একাধিক ক্যাটাগরি পণ্য বিক্রয়, তাৎক্ষণিক পেমেন্ট (অনলাইন UTR / নগদ স্বাক্ষর) এবং বাকি খাতা হিসাব'
+              : 'Multi-category sales with dual payment (Instant UTR / Cash Signature) and Credit (বাকি) Khata tracking'}
+          </p>
+        </div>
+        {canRecord && (
+          <Button onClick={handleOpenAddModal} variant="primary" icon={Plus}>
+            {i18n.language === 'bn' ? 'নতুন বিক্রয় বিল তৈরি করুন' : 'Record New Sale'}
+          </Button>
+        )}
+      </div>
+
+      {/* Financial KPI Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <Card className="p-4 border-l-4 border-l-brand-500">
+          <div className="text-xs font-semibold text-slate-500 uppercase">
+            {i18n.language === 'bn' ? 'মোট বিক্রয় আয়' : 'Total Sales Revenue'}
+          </div>
+          <div className="text-2xl font-bold text-slate-900 mt-1">₹{summary.totalRevenue.toLocaleString('en-IN')}</div>
+        </Card>
+        <Card className="p-4 border-l-4 border-l-emerald-500">
+          <div className="text-xs font-semibold text-slate-500 uppercase">
+            {i18n.language === 'bn' ? 'নগদ/অনলাইন সংগৃহীত' : 'Total Amount Paid'}
+          </div>
+          <div className="text-2xl font-bold text-emerald-700 mt-1">₹{summary.totalAmountPaid.toLocaleString('en-IN')}</div>
+        </Card>
+        <Card className="p-4 border-l-4 border-l-rose-500">
+          <div className="text-xs font-semibold text-slate-500 uppercase">
+            {i18n.language === 'bn' ? 'নতুন বাকি বিক্রয়' : 'Total Due Outstanding'}
+          </div>
+          <div className="text-2xl font-bold text-rose-600 mt-1">₹{summary.totalDueAmount.toLocaleString('en-IN')}</div>
+        </Card>
+        <Card className="p-4 border-l-4 border-l-blue-500">
+          <div className="text-xs font-semibold text-slate-500 uppercase">
+            {i18n.language === 'bn' ? 'আনুমানিক মোট লাভ' : 'Estimated Gross Profit'}
+          </div>
+          <div className="text-2xl font-bold text-blue-700 mt-1">₹{summary.totalGrossProfit.toLocaleString('en-IN')}</div>
+        </Card>
+      </div>
+
+      {/* Filter Toolbar */}
+      <Card className="p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-center">
+          <div className="sm:col-span-2">
+            <Input
+              icon={Search}
+              placeholder={i18n.language === 'bn' ? 'ইনভয়েস #, গ্রাহক বা ক্যাটাগরি খুঁজুন...' : 'Search invoice #, customer, category...'}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full"
+            />
+          </div>
+          <div>
+            <select
+              value={paymentTypeFilter}
+              onChange={(e) => setPaymentTypeFilter(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+            >
+              <option value="">{i18n.language === 'bn' ? 'সকল পেমেন্ট টাইপ' : 'All Payment Types'}</option>
+              <option value="INSTANT">{i18n.language === 'bn' ? 'তাৎক্ষণিক পরিশোধ (Instant)' : 'Instant Payment'}</option>
+              <option value="CREDIT">{i18n.language === 'bn' ? 'বাকি' : 'Due (বাকি)'}</option>
+            </select>
+          </div>
+          <div>
+            <Input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              label={i18n.language === 'bn' ? 'শুরুর তারিখ' : 'From Date'}
+            />
+          </div>
+          <div>
+            <Input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              label={i18n.language === 'bn' ? 'শেষ তারিখ' : 'To Date'}
+            />
+          </div>
+        </div>
+      </Card>
+
+      {/* Sales Invoices Table */}
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                <th className="py-3.5 px-4">{i18n.language === 'bn' ? 'ইনভয়েস #' : 'Invoice #'}</th>
+                <th className="py-3.5 px-4">{i18n.language === 'bn' ? 'তারিখ' : 'Date'}</th>
+                <th className="py-3.5 px-4">{i18n.language === 'bn' ? 'গ্রাহক' : 'Customer'}</th>
+                <th className="py-3.5 px-4">{i18n.language === 'bn' ? 'ক্যাটাগরি সমূহ' : 'Categories / Items'}</th>
+                <th className="py-3.5 px-4">{i18n.language === 'bn' ? 'মোট বিক্রয়' : 'Total'}</th>
+                <th className="py-3.5 px-4">{i18n.language === 'bn' ? 'পেমেন্ট ধরন' : 'Payment Type'}</th>
+                <th className="py-3.5 px-4">{i18n.language === 'bn' ? 'পরিশোধ / বাকি' : 'Paid / Due'}</th>
+                <th className="py-3.5 px-4 text-right">{i18n.language === 'bn' ? 'পদক্ষেপ' : 'Actions'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 text-sm">
+              {loading ? (
+                <tr>
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-brand-600" />
+                    {i18n.language === 'bn' ? 'লোড হচ্ছে...' : 'Loading sales...'}
+                  </td>
+                </tr>
+              ) : sales.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                    <TrendingUp className="w-10 h-10 mx-auto mb-2 text-slate-300" />
+                    {i18n.language === 'bn' ? 'কোনো বিক্রয়ের তথ্য নেই' : 'No sales invoices found.'}
+                  </td>
+                </tr>
+              ) : (
+                sales.map((s) => {
+                  const isCancelled = s.status === 'CANCELLED';
+                  const isCredit = s.paymentType === 'CREDIT';
+                  const itemsCount = s.items?.length || 1;
+                  return (
+                    <tr key={s._id} className={`hover:bg-slate-50/70 transition-colors ${isCancelled ? 'opacity-50' : ''}`}>
+                      <td className="py-3 px-4 font-mono font-medium text-slate-900">{s.invoiceNumber}</td>
+                      <td className="py-3 px-4 text-slate-600">
+                        {new Date(s.salesDate).toLocaleDateString(i18n.language === 'bn' ? 'bn-IN' : 'en-IN')}
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-semibold text-slate-900">{s.customerName}</span>
+                          {(s.customerCode || s.customerId?.customerId) && (
+                            <span className="inline-block px-1.5 py-0.2 bg-slate-100 text-slate-700 rounded text-[10px] font-mono font-bold border border-slate-200">
+                              {s.customerCode || s.customerId?.customerId}
+                            </span>
+                          )}
+                        </div>
+                        {s.customerMobile && <div className="text-xs text-slate-400 font-mono">{s.customerMobile}</div>}
+                      </td>
+                      <td className="py-3 px-4">
+                        {s.items && s.items.length > 0 ? (
+                          <div className="space-y-0.5">
+                            {s.items.map((it, idx) => (
+                              <div key={idx} className="text-xs font-medium text-slate-800">
+                                <span className="font-semibold text-brand-700">{it.quantity} {it.unit}</span> {it.categoryName}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="font-medium text-slate-800">
+                            {s.quantity} {s.unit} {s.categoryName}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-bold text-slate-900">₹{s.totalAmount?.toLocaleString('en-IN')}</td>
+                      <td className="py-3 px-4">
+                        {isCredit ? (
+                          s.dueAmount > 0 ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                              {i18n.language === 'bn' ? 'বাকি' : 'Due (বাকি)'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                              <span>{i18n.language === 'bn' ? 'বাকি পরিশোধিত' : 'Due Settled'}</span>
+                            </span>
+                          )
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            {s.paymentMethod === 'ONLINE' ? (
+                              <>
+                                <CreditCard className="w-3 h-3" />
+                                <span>Online</span>
+                              </>
+                            ) : (
+                              <>
+                                <Banknote className="w-3 h-3" />
+                                <span>Cash</span>
+                                {s.offlineDetails?.signatureData && <PenTool className="w-2.5 h-2.5 text-brand-600" title="Signed" />}
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-xs">
+                        <div className="text-emerald-700 font-semibold">
+                          {i18n.language === 'bn' ? 'পরিশোধ:' : 'Paid:'} ₹{s.amountPaid?.toLocaleString('en-IN')}
+                        </div>
+                        {s.dueAmount > 0 ? (
+                          <div className="text-rose-600 font-bold">
+                            {i18n.language === 'bn' ? 'বাকি:' : 'Due:'} ₹{s.dueAmount?.toLocaleString('en-IN')}
+                          </div>
+                        ) : isCredit ? (
+                          <div className="text-emerald-600 font-medium text-[11px] flex items-center gap-1 mt-0.5">
+                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                            <span>{i18n.language === 'bn' ? 'সম্পূর্ণ পরিশোধিত' : 'Fully Paid'}</span>
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPrintingSale(s)}
+                            className="p-1.5 rounded-lg text-brand-600 hover:bg-brand-50 hover:text-brand-800 transition-colors"
+                            title={i18n.language === 'bn' ? 'বিলিং মেশিন রসিদ প্রিন্ট' : 'Print Billing Machine Receipt'}
+                          >
+                            <Printer className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedSale(s)}
+                            className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                            title="View Invoice & Items"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          {isAdmin && !isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() => setCancellingSale(s)}
+                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors"
+                              title="Cancel & Restore Stock"
+                            >
+                              <RotateCcw className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Record Sale Modal with Multi-Category Support */}
+      <Modal
+        isOpen={isAddModalOpen}
+        onClose={() => setIsAddModalOpen(false)}
+        title={i18n.language === 'bn' ? 'নতুন বিক্রয় বিল ও পেমেন্ট এন্ট্রি' : 'Record Sale Transaction'}
+      >
+        <form onSubmit={handleCreateSale} className="space-y-4 max-h-[82vh] overflow-y-auto pr-1">
+          {formError && (
+            <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          {/* 1. Customer Selection */}
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-brand-600" />
+                <span>{i18n.language === 'bn' ? 'গ্রাহক তথ্য' : 'Customer Account'}</span>
+              </label>
+              <div className="flex text-xs bg-white rounded-lg p-0.5 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setCustomerSelectionType('EXISTING')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    customerSelectionType === 'EXISTING' ? 'bg-brand-600 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {i18n.language === 'bn' ? 'তালিকা থেকে' : 'Existing'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomerSelectionType('NEW')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    customerSelectionType === 'NEW' ? 'bg-brand-600 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {i18n.language === 'bn' ? '+ নতুন গ্রাহক' : '+ New'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCustomerSelectionType('WALKIN')}
+                  className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
+                    customerSelectionType === 'WALKIN' ? 'bg-brand-600 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  {i18n.language === 'bn' ? 'সাধারণ/অন্যান্য' : 'Walk-in'}
+                </button>
+              </div>
+            </div>
+
+            {customerSelectionType === 'EXISTING' && (
+              <div>
+                <select
+                  value={selectedCustomerId}
+                  onChange={(e) => setSelectedCustomerId(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium"
+                >
+                  {customers.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} — {i18n.language === 'bn' ? 'বর্তমান বাকি:' : 'Due:'} ₹
+                      {c.outstandingBalance || 0}
+                    </option>
+                  ))}
+                </select>
+                {activeCustomer && activeCustomer.outstandingBalance > 0 && (
+                  <div className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
+                    <AlertCircle className="w-3 h-3" />
+                    <span>
+                      {i18n.language === 'bn'
+                        ? `এই গ্রাহকের পূর্বের বাকি রয়েছে: ₹${activeCustomer.outstandingBalance}`
+                        : `Customer currently has an outstanding debt of ₹${activeCustomer.outstandingBalance}`}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {customerSelectionType === 'NEW' && (
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  label={i18n.language === 'bn' ? 'গ্রাহকের নাম *' : 'Customer Name *'}
+                  placeholder="e.g. Rahul Das"
+                  value={customCustomerName}
+                  onChange={(e) => setCustomCustomerName(e.target.value)}
+                  required
+                />
+                <Input
+                  label={i18n.language === 'bn' ? 'মোবাইল নম্বর' : 'Mobile Number'}
+                  placeholder="e.g. 9830112233"
+                  value={customCustomerMobile}
+                  onChange={(e) => setCustomCustomerMobile(e.target.value)}
+                />
+              </div>
+            )}
+
+            {customerSelectionType === 'WALKIN' && (
+              <div className="text-xs text-slate-500 bg-white p-2 rounded border border-slate-200">
+                {i18n.language === 'bn' ? 'সাধারণ নগদ গ্রাহক হিসেবে বিল তৈরি হবে।' : 'Billed as anonymous walk-in retail customer.'}
+              </div>
+            )}
+          </div>
+
+          <div className="w-full">
+            <Input
+              type="date"
+              label={i18n.language === 'bn' ? 'বিক্রয়ের তারিখ *' : 'Sales Date *'}
+              value={salesDate}
+              onChange={(e) => setSalesDate(e.target.value)}
+              required
+            />
+          </div>
+
+          {/* 2. MULTI-CATEGORY ITEMS CART */}
+          <div className="border border-slate-200 rounded-xl p-3 bg-white space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <label className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-brand-600" />
+                <span>{i18n.language === 'bn' ? 'পণ্য ও ক্যাটাগরি তালিকা (Items Cart)' : 'Category Items Cart'}</span>
+              </label>
+              <button
+                type="button"
+                onClick={handleAddCartRow}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-brand-700 bg-brand-50 border border-brand-200 rounded-lg hover:bg-brand-100 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{i18n.language === 'bn' ? '+ আরেকটি ক্যাটাগরি যোগ করুন' : '+ Add More Category'}</span>
+              </button>
+            </div>
+
+            {/* List of Cart Rows */}
+            <div className="space-y-3">
+              {cartItems.map((item, index) => {
+                const cat = categories.find((c) => c._id === item.categoryId);
+                const stock = cat ? cat.currentStock || 0 : 0;
+                const unit = cat ? cat.unit : 'Unit';
+                const rowQty = Number(item.quantity || 0);
+                const rowRate = Number(item.sellingRate || 0);
+                const rowTotal = Number((rowQty * rowRate).toFixed(2));
+                const isOverStock = cat && rowQty > stock;
+
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-3 rounded-lg border text-xs transition-colors ${
+                      isOverStock ? 'bg-rose-50/60 border-rose-300' : 'bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-bold text-slate-700">
+                        {i18n.language === 'bn' ? `পণ্য #${index + 1}` : `Item #${index + 1}`}
+                      </span>
+                      {cartItems.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCartRow(item.id)}
+                          className="text-rose-600 hover:text-rose-800 p-1 rounded hover:bg-rose-100 transition-colors"
+                          title="Remove item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                      {/* Category Selection */}
+                      <div className="sm:col-span-5">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          {i18n.language === 'bn' ? 'ক্যাটাগরি *' : 'Category *'}
+                        </label>
+                        <select
+                          value={item.categoryId}
+                          onChange={(e) => handleUpdateCartRow(item.id, 'categoryId', e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-500 font-medium"
+                          required
+                        >
+                          {categories.map((c) => (
+                            <option key={c._id} value={c._id}>
+                              {c.name} ({c.unit}) — {i18n.language === 'bn' ? 'স্টক:' : 'Stock:'} {c.currentStock} {c.unit}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Quantity */}
+                      <div className="sm:col-span-3">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          {i18n.language === 'bn' ? 'পরিমাণ *' : 'Quantity *'} ({unit})
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0.01"
+                          placeholder="e.g. 10"
+                          value={item.quantity}
+                          onChange={(e) => handleUpdateCartRow(item.id, 'quantity', e.target.value)}
+                          className={`w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg focus:outline-none focus:ring-1 ${
+                            isOverStock ? 'border-rose-500 focus:ring-rose-500' : 'border-slate-300 focus:ring-brand-500'
+                          }`}
+                          required
+                        />
+                      </div>
+
+                      {/* Selling Rate */}
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          {i18n.language === 'bn' ? 'দর (₹) *' : 'Rate (₹) *'}
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          placeholder="e.g. 400"
+                          value={item.sellingRate}
+                          onChange={(e) => handleUpdateCartRow(item.id, 'sellingRate', e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500"
+                          required
+                        />
+                      </div>
+
+                      {/* Line Total */}
+                      <div className="sm:col-span-2 text-right">
+                        <div className="text-[10px] text-slate-500 mb-0.5">{i18n.language === 'bn' ? 'মোট মূল্য' : 'Subtotal'}</div>
+                        <div className="font-bold text-slate-900 text-sm">₹{rowTotal.toLocaleString('en-IN')}</div>
+                      </div>
+                    </div>
+
+                    {/* Stock Alert info */}
+                    {isOverStock && (
+                      <div className="mt-2 text-[11px] text-rose-700 font-semibold flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" />
+                        <span>
+                          {i18n.language === 'bn'
+                            ? `স্টক ঘাটতি! উপলব্ধ স্টক মাত্র ${stock} ${unit}`
+                            : `Stock exceeded! Only ${stock} ${unit} available in store`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Grand Total Bar */}
+            <div className="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 flex justify-between items-center">
+              <div>
+                <span className="text-xs font-semibold text-emerald-800">
+                  {i18n.language === 'bn' ? 'মোট পণ্যের সংখ্যা:' : 'Total Categories in Cart:'}{' '}
+                  <strong>{cartItems.length}</strong>
+                </span>
+              </div>
+              <div className="text-right">
+                <span className="text-xs text-emerald-800 font-medium block">
+                  {i18n.language === 'bn' ? 'সর্বমোট বিক্রয় মূল্য (Grand Total):' : 'Grand Total Sales Amount:'}
+                </span>
+                <span className="text-2xl font-black text-emerald-900">
+                  ₹{calculatedGrandTotal.toLocaleString('en-IN')}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. Payment Architecture Tabs */}
+          <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/50 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                {i18n.language === 'bn' ? 'পেমেন্ট পদ্ধতি নির্বাচন করুন' : 'Payment Type'}
+              </label>
+              <div className="flex bg-white rounded-lg p-0.5 border border-slate-200 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setPaymentType('INSTANT')}
+                  className={`px-3 py-1 rounded-md font-semibold transition-colors ${
+                    paymentType === 'INSTANT' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {i18n.language === 'bn' ? 'তাৎক্ষণিক পরিশোধ (Instant)' : 'Instant Payment'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPaymentType('CREDIT')}
+                  className={`px-3 py-1 rounded-md font-semibold transition-colors ${
+                    paymentType === 'CREDIT' ? 'bg-rose-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {i18n.language === 'bn' ? 'বাকি বিক্রয় (Due)' : 'Due Sale (বাকি)'}
+                </button>
+              </div>
+            </div>
+
+            {/* INSTANT PAYMENT SUB-OPTIONS */}
+            {paymentType === 'INSTANT' && (
+              <div className="space-y-3 pt-1">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setInstantMethod('CASH')}
+                    className={`flex-1 py-1.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                      instantMethod === 'CASH'
+                        ? 'bg-white border-brand-500 text-brand-700 shadow-2xs'
+                        : 'bg-slate-100 border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    <Banknote className="w-3.5 h-3.5" />
+                    <span>{i18n.language === 'bn' ? 'নগদ ক্যাশ (স্বাক্ষর সহ)' : 'Offline Cash (Signature)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInstantMethod('ONLINE')}
+                    className={`flex-1 py-1.5 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                      instantMethod === 'ONLINE'
+                        ? 'bg-white border-brand-500 text-brand-700 shadow-2xs'
+                        : 'bg-slate-100 border-slate-200 text-slate-600'
+                    }`}
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>{i18n.language === 'bn' ? 'অনলাইন (UPI / UTR)' : 'Online (UPI / UTR)'}</span>
+                  </button>
+                </div>
+
+                {instantMethod === 'ONLINE' ? (
+                  <div className="bg-white p-3 rounded-lg border border-slate-200 space-y-2">
+                    <Input
+                      label={i18n.language === 'bn' ? 'সম্পূর্ণ UTR / লেনদেন রেফারেন্স নম্বর *' : 'Full UTR / Reference Number *'}
+                      placeholder="e.g. UTR-HDFC-99882211"
+                      value={utrNumber}
+                      onChange={(e) => setUtrNumber(e.target.value)}
+                      required
+                    />
+                  </div>
+                ) : (
+                  <div className="bg-white p-3 rounded-lg border border-slate-200 space-y-3">
+                    <Input
+                      label={i18n.language === 'bn' ? 'নগদ অর্থ গ্রহণকারী কর্মী' : 'Cash Received By'}
+                      value={receivedBy}
+                      onChange={(e) => setReceivedBy(e.target.value)}
+                    />
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {i18n.language === 'bn' ? 'গ্রাহকের ডিজিটাল স্বাক্ষর (টাচ বা মাউস)' : 'Customer Digital Signature (Touch / Stylus / Mouse)'}
+                      </label>
+                      <SignaturePad height={140} onSave={(base64) => setSignatureData(base64)} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* DUE (বাকি) PAYMENT OPTIONS */}
+            {paymentType === 'CREDIT' && (
+              <div className="bg-white p-3 rounded-lg border border-rose-200 space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      {i18n.language === 'bn' ? 'এখনই জমা দিয়েছেন (₹)' : 'Amount Paid Now (₹)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      max={calculatedGrandTotal}
+                      placeholder="e.g. 2000"
+                      value={creditPaidNow}
+                      onChange={(e) => setCreditPaidNow(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 font-semibold"
+                    />
+                  </div>
+
+                  <div className="bg-rose-50 border border-rose-200 rounded-lg p-2 flex flex-col justify-center">
+                    <div className="text-[11px] font-semibold text-rose-800">
+                      {i18n.language === 'bn' ? 'অবশিষ্ট বাকি থাকবে:' : 'Remaining Due Balance:'}
+                    </div>
+                    <div className="text-lg font-bold text-rose-700 mt-0.5">
+                      ₹{calculatedDue.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                </div>
+
+                <Input
+                  type="date"
+                  label={i18n.language === 'bn' ? 'পরিশোধের সম্ভাব্য তারিখ (Due Date)' : 'Promised Due Date (Optional)'}
+                  value={creditDueDate}
+                  onChange={(e) => setCreditDueDate(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              {i18n.language === 'bn' ? 'নোট / মন্তব্য (ঐচ্ছিক)' : 'Notes / Remarks (Optional)'}
+            </label>
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500"
+              placeholder="e.g. Site delivery to Contractor Rahul"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setIsAddModalOpen(false)}>
+              {i18n.language === 'bn' ? 'বাতিল' : 'Cancel'}
+            </Button>
+            <Button type="submit" variant="primary" loading={formLoading} disabled={hasInsufficientStock}>
+              {i18n.language === 'bn' ? 'বিক্রয় ও বিল সম্পূর্ণ করুন' : 'Confirm Sale & Deduct Stock'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* View Invoice & Multi-Item Details Modal */}
+      {selectedSale && (
+        <Modal
+          isOpen={Boolean(selectedSale)}
+          onClose={() => setSelectedSale(null)}
+          title={`${i18n.language === 'bn' ? 'বিক্রয় ইনভয়েস বিবরণ' : 'Sales Invoice'} — ${selectedSale.invoiceNumber}`}
+        >
+          <div className="space-y-4 text-sm">
+            <div className="bg-slate-50 p-3 rounded-lg grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <span className="text-slate-400">{i18n.language === 'bn' ? 'তারিখ:' : 'Date:'} </span>
+                <span className="font-semibold text-slate-800">{new Date(selectedSale.salesDate).toLocaleDateString()}</span>
+              </div>
+              <div>
+                <span className="text-slate-400">{i18n.language === 'bn' ? 'গ্রাহক:' : 'Customer:'} </span>
+                <span className="font-semibold text-slate-800">{selectedSale.customerName}</span>
+                {(selectedSale.customerCode || selectedSale.customerId?.customerId) && (
+                  <span className="ml-2 font-mono text-xs font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded border border-brand-200">
+                    {selectedSale.customerCode || selectedSale.customerId?.customerId}
+                  </span>
+                )}
+              </div>
+              <div>
+                <span className="text-slate-400">{i18n.language === 'bn' ? 'মোবাইল:' : 'Mobile:'} </span>
+                <span className="font-semibold text-slate-800">{selectedSale.customerMobile || '-'}</span>
+              </div>
+              <div>
+                <span className="text-slate-400">{i18n.language === 'bn' ? 'বিলিং কর্মী:' : 'Billed By:'} </span>
+                <span className="font-semibold text-slate-800">{selectedSale.recordedBy?.name || 'Staff'}</span>
+              </div>
+            </div>
+
+            {/* Itemized Table */}
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <div className="bg-slate-100/70 px-3 py-2 text-xs font-bold text-slate-700 uppercase">
+                {i18n.language === 'bn' ? 'ইনভয়েস আইটেম বিবরণ' : 'Itemized Bill Breakdown'}
+              </div>
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="p-2.5">Category</th>
+                    <th className="p-2.5">Quantity</th>
+                    <th className="p-2.5">Rate</th>
+                    <th className="p-2.5 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {selectedSale.items && selectedSale.items.length > 0 ? (
+                    selectedSale.items.map((it, idx) => (
+                      <tr key={idx}>
+                        <td className="p-2.5 font-semibold text-slate-900">{it.categoryName}</td>
+                        <td className="p-2.5">{it.quantity} {it.unit}</td>
+                        <td className="p-2.5">₹{it.sellingRate}</td>
+                        <td className="p-2.5 text-right font-bold text-slate-900">₹{it.totalAmount?.toLocaleString('en-IN')}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td className="p-2.5 font-semibold text-slate-900">{selectedSale.categoryName}</td>
+                      <td className="p-2.5">{selectedSale.quantity} {selectedSale.unit}</td>
+                      <td className="p-2.5">₹{selectedSale.sellingRate}</td>
+                      <td className="p-2.5 text-right font-bold text-slate-900">₹{selectedSale.totalAmount?.toLocaleString('en-IN')}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+
+              <div className="bg-slate-50 p-3 border-t border-slate-200 flex justify-between items-center text-xs">
+                <span>{i18n.language === 'bn' ? 'মোট বিল:' : 'Grand Total:'} <strong>₹{selectedSale.totalAmount?.toLocaleString('en-IN')}</strong></span>
+                <span className="text-emerald-700 font-bold">
+                  {i18n.language === 'bn' ? 'পরিশোধিত:' : 'Paid:'} ₹{selectedSale.amountPaid?.toLocaleString('en-IN')}
+                </span>
+                {selectedSale.dueAmount > 0 ? (
+                  <span className="text-rose-600 font-bold">
+                    {i18n.language === 'bn' ? 'বাকি:' : 'Due:'} ₹{selectedSale.dueAmount?.toLocaleString('en-IN')}
+                  </span>
+                ) : selectedSale.paymentType === 'CREDIT' ? (
+                  <span className="text-emerald-700 font-bold flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    {i18n.language === 'bn' ? 'বাকি পরিশোধিত' : 'Due Settled'}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Online UTR Display */}
+            {selectedSale.onlineDetails?.utrNumber && (
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-2 text-xs flex justify-between items-center">
+                <span className="text-blue-700 font-medium">Online Transaction UTR:</span>
+                <span className="font-mono font-bold text-blue-900">{selectedSale.onlineDetails.utrNumber}</span>
+              </div>
+            )}
+
+            {/* Offline Digital Signature Display */}
+            {selectedSale.offlineDetails?.signatureData && (
+              <div className="border border-slate-200 rounded-lg p-3 bg-white space-y-1">
+                <div className="text-xs font-semibold text-slate-600 flex items-center gap-1">
+                  <PenTool className="w-3.5 h-3.5 text-brand-600" />
+                  <span>{i18n.language === 'bn' ? 'গ্রাহকের ডিজিটাল স্বাক্ষর:' : 'Customer Digital Signature:'}</span>
+                </div>
+                <div className="border border-dashed border-slate-200 rounded p-1 bg-slate-50 flex justify-center">
+                  <img
+                    src={selectedSale.offlineDetails.signatureData}
+                    alt="Customer Signature"
+                    className="h-20 object-contain"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Print Action in Invoice Modal */}
+            <div className="flex items-center justify-between pt-3 border-t border-slate-200">
+              <span className="text-xs text-slate-500">
+                {i18n.language === 'bn' ? 'ডিজিটাল বিলিং মেশিন রসিদ অথবা A4 চালান' : 'POS thermal slip or standard invoice'}
+              </span>
+              <Button
+                variant="primary"
+                icon={Printer}
+                size="sm"
+                onClick={() => setPrintingSale(selectedSale)}
+              >
+                {i18n.language === 'bn' ? 'বিল প্রিন্ট করুন (Print)' : 'Print Billing Receipt'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Cancel Sale Modal */}
+      {cancellingSale && (
+        <Modal
+          isOpen={Boolean(cancellingSale)}
+          onClose={() => setCancellingSale(null)}
+          title={i18n.language === 'bn' ? 'বিক্রয় বাতিল নিশ্চিতকরণ' : 'Cancel Sale Invoice'}
+        >
+          <form onSubmit={handleCancelSale} className="space-y-4">
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs leading-relaxed">
+              {i18n.language === 'bn'
+                ? `সতর্কতা: ইনভয়েস "${cancellingSale.invoiceNumber}" বাতিল করলে সংশ্লিষ্ট সকল পণ্যের ক্যাটাগরি স্টক পুনরুদ্ধার হবে এবং গ্রাহকের খাতা সমন্বয় হবে।`
+                : `Warning: Cancelling "${cancellingSale.invoiceNumber}" will restore all item stocks and adjust customer ledger.`}
+            </div>
+
+            <Input
+              label={i18n.language === 'bn' ? 'বাতিলকরণের কারণ *' : 'Cancellation Reason *'}
+              placeholder="e.g. Customer cancelled order / delivery returned"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              required
+              autoFocus
+            />
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setCancellingSale(null)}>
+                {i18n.language === 'bn' ? 'ফিরে যান' : 'Go Back'}
+              </Button>
+              <Button type="submit" variant="danger" loading={cancelLoading}>
+                {i18n.language === 'bn' ? 'বাতিল ও স্টক পুনরুদ্ধার' : 'Cancel & Restore Stock'}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* PROFESSIONAL BILLING MACHINE RECEIPT PRINT MODAL */}
+      <SaleReceiptPrintModal
+        isOpen={Boolean(printingSale)}
+        onClose={() => setPrintingSale(null)}
+        sale={
+          printingSale
+            ? {
+                ...printingSale,
+                customerCode:
+                  printingSale.customerCode ||
+                  printingSale.customerId?.customerId ||
+                  customers.find(
+                    (c) =>
+                      c._id === printingSale.customerId ||
+                      c._id === printingSale.customerId?._id ||
+                      c.customerId === printingSale.customerId
+                  )?.customerId ||
+                  ''
+              }
+            : null
+        }
+        customerDueBalance={
+          customers.find(
+            (c) =>
+              c._id === printingSale?.customerId ||
+              c._id === printingSale?.customerId?._id ||
+              c.customerId === printingSale?.customerId
+          )?.outstandingBalance ??
+          customers.find(
+            (c) =>
+              c._id === printingSale?.customerId ||
+              c._id === printingSale?.customerId?._id ||
+              c.customerId === printingSale?.customerId
+          )?.outstandingDue
+        }
+      />
+    </div>
+  );
+};
+
+export default SalesPage;

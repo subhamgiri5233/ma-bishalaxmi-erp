@@ -1,0 +1,302 @@
+const Customer = require('../models/Customer');
+const Sale = require('../models/Sale');
+const Payment = require('../models/Payment');
+const { generateCustomerId } = require('../services/inventoryService');
+const { logAudit } = require('../services/auditService');
+
+/**
+ * Get paginated customers list with search and debt filtering
+ */
+const getCustomers = async (req, res, next) => {
+  try {
+    const { search, status, hasDue, page = 1, limit = 25, sort = 'name' } = req.query || {};
+
+    const query = {};
+    if (status) query.status = status;
+    if (hasDue === 'true' || hasDue === true) {
+      query.outstandingBalance = { $gt: 0 };
+    }
+
+    if (search) {
+      query.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { mobileNumber: { $regex: search, $options: 'i' } },
+        { customerId: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const sortOptions = {};
+    if (sort === 'balance_desc') {
+      sortOptions.outstandingBalance = -1;
+    } else if (sort === 'balance_asc') {
+      sortOptions.outstandingBalance = 1;
+    } else if (sort === 'recent') {
+      sortOptions.updatedAt = -1;
+    } else {
+      sortOptions.name = 1;
+    }
+
+    const pageNum = parseInt(page, 10);
+    const limitNum = parseInt(limit, 10);
+    const skip = (pageNum - 1) * limitNum;
+
+    const [customers, totalCount, totals] = await Promise.all([
+      Customer.find(query).sort(sortOptions).skip(skip).limit(limitNum),
+      Customer.countDocuments(query),
+      Customer.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: null,
+            totalDueSum: { $sum: '$outstandingBalance' },
+            totalSalesSum: { $sum: '$totalPurchasesAmount' },
+            totalPaidSum: { $sum: '$totalAmountPaid' }
+          }
+        }
+      ])
+    ]);
+
+    const aggregateTotals = totals[0] || { totalDueSum: 0, totalSalesSum: 0, totalPaidSum: 0 };
+
+    res.status(200).json({
+      success: true,
+      data: {
+        customers,
+        pagination: {
+          total: totalCount,
+          page: pageNum,
+          limit: limitNum,
+          totalPages: Math.ceil(totalCount / limitNum) || 1
+        },
+        summary: {
+          totalDueSum: Number(aggregateTotals.totalDueSum.toFixed(2)),
+          totalSalesSum: Number(aggregateTotals.totalSalesSum.toFixed(2)),
+          totalPaidSum: Number(aggregateTotals.totalPaidSum.toFixed(2))
+        }
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Get customer by ID
+ */
+const getCustomerById = async (req, res, next) => {
+  try {
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: 'Customer not found.',
+        error: 'CUSTOMER_NOT_FOUND'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: { customer }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Create a new Customer
+ */
+const createCustomer = async (req, res, next) => {
+  try {
+    const { name, mobileNumber, address, notes } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: 'Customer name is required.',
+        error: 'NAME_REQUIRED'
+      });
+    }
+
+    const customerId = await generateCustomerId();
+    const customer = await Customer.create({
+      customerId,
+      name: name.trim(),
+      mobileNumber: (mobileNumber || '').trim(),
+      address: (address || '').trim(),
+      notes: (notes || '').trim(),
+      status: 'ACTIVE'
+    });
+
+    await logAudit({
+      userId: req.user._id,
+      userName: req.user.name,
+      action: 'CUSTOMER_CREATED',
+      entityType: 'Customer',
+      entityId: customer._id,
+      details: { customerId, name: customer.name, mobile: customer.mobileNumber },
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Customer created successfully.',
+      data: { customer }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Update Customer details
+ */
+const updateCustomer = async (req, res, next) => {
+  try {
+    const { name, mobileNumber, address, notes, status } = req.body;
+    const customer = await Customer.findById(req.params.id);
+
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: 'Customer not found.',
+        error: 'CUSTOMER_NOT_FOUND'
+      });
+    }
+
+    if (name) customer.name = name.trim();
+    if (mobileNumber !== undefined) customer.mobileNumber = mobileNumber.trim();
+    if (address !== undefined) customer.address = address.trim();
+    if (notes !== undefined) customer.notes = notes.trim();
+    if (status) customer.status = status;
+
+    await customer.save();
+
+    await logAudit({
+      userId: req.user._id,
+      userName: req.user.name,
+      action: 'CUSTOMER_UPDATED',
+      entityType: 'Customer',
+      entityId: customer._id,
+      details: { name: customer.name, mobile: customer.mobileNumber, status: customer.status },
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Customer updated successfully.',
+      data: { customer }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Customer 360° Profile & Chronological Ledger
+ */
+const getCustomerProfile360 = async (req, res, next) => {
+  try {
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: 'Customer not found.',
+        error: 'CUSTOMER_NOT_FOUND'
+      });
+    }
+
+    const [sales, payments] = await Promise.all([
+      Sale.find({ customerId: customer._id, status: { $ne: 'CANCELLED' } }).sort({ salesDate: -1 }),
+      Payment.find({ customerId: customer._id }).sort({ paymentDate: -1 })
+    ]);
+
+    // Build unified chronological running ledger
+    const rawEvents = [];
+
+    // Sales events represent DEBITS (customer owes money)
+    sales.forEach((s) => {
+      rawEvents.push({
+        _id: s._id,
+        date: s.salesDate,
+        type: 'SALE',
+        referenceNumber: s.invoiceNumber,
+        categoryName: s.categoryName,
+        quantity: s.quantity,
+        unit: s.unit,
+        rate: s.sellingRate,
+        description: `Sale: ${s.quantity} ${s.unit} ${s.categoryName} @ ₹${s.sellingRate}`,
+        debit: s.totalAmount,
+        credit: 0,
+        paymentType: s.paymentType,
+        notes: s.notes
+      });
+    });
+
+    // Payment events represent CREDITS (customer reduces debt)
+    payments.forEach((p) => {
+      rawEvents.push({
+        _id: p._id,
+        date: p.paymentDate,
+        type: 'PAYMENT',
+        referenceNumber: p.receiptNumber,
+        paymentMode: p.paymentMode,
+        paymentSource: p.paymentSource,
+        utrNumber: p.utrNumber,
+        receivedBy: p.receivedBy,
+        signatureData: p.signatureData,
+        description:
+          p.paymentSource === 'SALE_INSTANT'
+            ? `Paid on Sale (${p.paymentMode}${p.utrNumber ? ' - UTR: ' + p.utrNumber : ''})`
+            : `Due Khata Payment (${p.paymentMode}${p.utrNumber ? ' - UTR: ' + p.utrNumber : ''})`,
+        debit: 0,
+        credit: p.amount,
+        notes: p.notes
+      });
+    });
+
+    // Sort strictly chronological (ascending by date) to compute running balance
+    rawEvents.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    let runningBalance = 0;
+    const ledger = rawEvents.map((item) => {
+      runningBalance = Number((runningBalance + item.debit - item.credit).toFixed(2));
+      return {
+        ...item,
+        runningBalance
+      };
+    });
+
+    // Return chronological ledger + reversed view for quick table display
+    res.status(200).json({
+      success: true,
+      data: {
+        customer,
+        kpis: {
+          totalPurchasesAmount: customer.totalPurchasesAmount || 0,
+          totalAmountPaid: customer.totalAmountPaid || 0,
+          outstandingBalance: customer.outstandingBalance || 0,
+          totalSalesCount: sales.length,
+          totalPaymentsCount: payments.length
+        },
+        sales,
+        payments,
+        ledger: [...ledger].reverse(), // Newest first for UI table
+        ledgerChronological: ledger // Ascending for printable statements
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  getCustomers,
+  getCustomerById,
+  createCustomer,
+  updateCustomer,
+  getCustomerProfile360
+};
+

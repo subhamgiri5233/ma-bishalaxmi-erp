@@ -1,0 +1,833 @@
+const JewelleryBill = require('../models/JewelleryBill');
+const JewelleryRate = require('../models/JewelleryRate');
+const JewelleryItem = require('../models/JewelleryItem');
+const Customer = require('../models/Customer');
+const Party = require('../models/Party');
+const AuditLog = require('../models/AuditLog');
+
+/**
+ * Helper to generate sequential Jewellery Bill Number: JWL-YYYYMM-XXXX
+ */
+const generateJewelleryBillNumber = async () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const prefix = `JWL-${year}${month}-`;
+
+  const lastBill = await JewelleryBill.findOne({
+    billNumber: { $regex: `^${prefix}` }
+  })
+    .sort({ billNumber: -1 })
+    .lean();
+
+  if (!lastBill) {
+    return `${prefix}0001`;
+  }
+
+  const parts = lastBill.billNumber.split('-');
+  const seq = parseInt(parts[2], 10) || 0;
+  return `${prefix}${String(seq + 1).padStart(4, '0')}`;
+};
+
+/**
+ * 1. Get current daily gold & silver rates
+ */
+const getDailyRates = async (req, res, next) => {
+  try {
+    let rate = await JewelleryRate.findOne().sort({ effectiveDate: -1, createdAt: -1 });
+
+    // Seed initial standard rates if none exist
+    if (!rate) {
+      rate = await JewelleryRate.create({
+        effectiveDate: new Date(),
+        goldRate24K: 8150,
+        goldRate22K: 7480,
+        goldRate18K: 6120,
+        goldRate14K: 4760,
+        silverRate: 98,
+        silverRate925: 105,
+        notes: 'Initial standard market indicative rates'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: { rate }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 2. Update daily gold & silver rates
+ */
+const updateDailyRates = async (req, res, next) => {
+  try {
+    const {
+      goldRate24K,
+      goldRate22K,
+      goldRate18K,
+      goldRate14K,
+      silverRate,
+      silverRate925,
+      notes
+    } = req.body;
+
+    if (!goldRate22K || !silverRate) {
+      return res.status(400).json({
+        success: false,
+        message: '22K Gold Rate and Silver Rate are required.',
+        error: 'RATES_REQUIRED'
+      });
+    }
+
+    const newRate = await JewelleryRate.create({
+      effectiveDate: new Date(),
+      goldRate24K: Number(goldRate24K) || Math.round(Number(goldRate22K) * (24 / 22)),
+      goldRate22K: Number(goldRate22K),
+      goldRate18K: Number(goldRate18K) || Math.round(Number(goldRate22K) * (18 / 22)),
+      goldRate14K: Number(goldRate14K) || Math.round(Number(goldRate22K) * (14 / 22)),
+      silverRate: Number(silverRate),
+      silverRate925: Number(silverRate925) || Math.round(Number(silverRate) * 1.08),
+      notes: (notes || '').trim(),
+      updatedBy: req.user?._id || null
+    });
+
+    if (req.user) {
+      await AuditLog.create({
+        userId: req.user._id,
+        userName: req.user.name,
+        action: 'JEWELLERY_RATES_UPDATED',
+        entityType: 'JewelleryRate',
+        entityId: newRate._id,
+        details: {
+          goldRate22K: newRate.goldRate22K,
+          silverRate: newRate.silverRate
+        },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent')
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Daily Gold & Silver market rates updated successfully.',
+      data: { rate: newRate }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 3. Create Computerized Jewellery Bill
+ */
+const createBill = async (req, res, next) => {
+  try {
+    const {
+      customerSelectionType = 'WALKIN', // 'EXISTING', 'NEW', 'WALKIN'
+      customerId,
+      customerName,
+      customerMobile,
+      village,
+      address,
+      customerPan,
+      customerAadhaar,
+      billDate,
+      billType = 'TAX_INVOICE',
+      items = [],
+      oldGoldExchange = {},
+      discountAmount = 0,
+      taxRatePercentage = 3, // 3% GST (1.5% CGST + 1.5% SGST)
+      instantPaidAmount = 0,
+      paymentMethod = 'CASH',
+      transactionRef = '',
+      dueDate = null,
+      notes = ''
+    } = req.body;
+
+    if (!items || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'At least one jewellery item is required to generate bill.',
+        error: 'ITEMS_REQUIRED'
+      });
+    }
+
+    // Resolve Customer
+    let customer = null;
+    let finalPartyId = null;
+    let finalCustomerName = '';
+    let finalMobile = '';
+    let finalVillage = '';
+    let finalAddress = '';
+    let isWalkIn = false;
+
+    if (customerSelectionType === 'EXISTING' || (customerId && customerSelectionType !== 'NEW' && customerSelectionType !== 'WALKIN')) {
+      if (!customerId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select an existing customer.',
+          error: 'CUSTOMER_ID_REQUIRED'
+        });
+      }
+      customer = await Customer.findById(customerId);
+      if (!customer) {
+        return res.status(404).json({
+          success: false,
+          message: 'Selected customer not found.',
+          error: 'CUSTOMER_NOT_FOUND'
+        });
+      }
+      finalCustomerName = customer.name;
+      finalMobile = customer.mobileNumber || '';
+      finalVillage = customer.address || '';
+      finalAddress = customer.address || '';
+      finalPartyId = customer.partyId || null;
+    } else if (customerSelectionType === 'NEW') {
+      const cleanName = (customerName || '').trim();
+      const cleanMobile = (customerMobile || '').trim();
+      const cleanVillage = (village || address || '').trim();
+
+      if (!cleanName) {
+        return res.status(400).json({
+          success: false,
+          message: 'Customer name is required for registration.',
+          error: 'NAME_REQUIRED'
+        });
+      }
+
+      if (cleanMobile) {
+        customer = await Customer.findOne({ mobileNumber: cleanMobile });
+      }
+
+      if (!customer) {
+        const custCount = await Customer.countDocuments();
+        const customerCode = `CUST-${String(custCount + 1001)}`;
+
+        let party = null;
+        if (cleanMobile) {
+          party = await Party.findOne({ primaryMobile: cleanMobile });
+          if (!party) {
+            const partyCount = await Party.countDocuments();
+            party = await Party.create({
+              partyId: `PTY-${String(partyCount + 1001)}`,
+              name: cleanName,
+              primaryMobile: cleanMobile,
+              village: cleanVillage,
+              address: cleanVillage,
+              notes: 'Auto-created via Maa Bishalaxmi Jewellery Works Billing'
+            });
+          }
+        }
+
+        customer = await Customer.create({
+          customerId: customerCode,
+          name: cleanName,
+          mobileNumber: cleanMobile || '0000000000',
+          address: cleanVillage,
+          partyId: party?._id || null,
+          totalPurchasesAmount: 0,
+          totalAmountPaid: 0,
+          outstandingBalance: 0
+        });
+
+        if (party) {
+          party.linkedAccounts.buildingCustomerId = customer._id;
+          await party.save();
+        }
+      }
+
+      finalCustomerName = customer.name;
+      finalMobile = customer.mobileNumber || cleanMobile;
+      finalVillage = cleanVillage;
+      finalAddress = cleanVillage;
+      finalPartyId = customer.partyId || null;
+    } else {
+      // WALKIN
+      isWalkIn = true;
+      finalCustomerName = (customerName || '').trim() || 'সাধারণ গ্রাহক (Walk-in Customer)';
+      finalMobile = (customerMobile || '').trim();
+      finalVillage = (village || '').trim();
+      finalAddress = (address || '').trim();
+
+      if (finalMobile) {
+        customer = await Customer.findOne({ mobileNumber: finalMobile });
+        if (customer) {
+          finalPartyId = customer.partyId || null;
+        }
+      }
+    }
+
+    // Process Line Items
+    let totalGrossWeight = 0;
+    let totalStoneWeight = 0;
+    let totalNetGoldWeight = 0;
+    let totalNetSilverWeight = 0;
+    let totalMetalValue = 0;
+    let totalMakingCharges = 0;
+    let totalStoneCharges = 0;
+
+    const processedItems = items.map((it) => {
+      const gross = Number(it.grossWeight) || 0;
+      const stoneWt = Number(it.stoneWeight) || 0;
+      const net = Math.max(0, Number((gross - stoneWt).toFixed(3)));
+      const ratePerG = Number(it.metalRatePerGram) || 0;
+      const metalVal = Number((net * ratePerG).toFixed(2));
+
+      // Making charges calculation (Per Piece as standard for jewellery)
+      let makingAmount = 0;
+      const mcType = it.makingChargeType || 'PER_PIECE';
+      const mcRate = Number(it.makingChargeRate) || 0;
+      const qty = Number(it.quantity) || 1;
+
+      if (mcType === 'PER_PIECE' || mcType === 'FLAT') {
+        makingAmount = Number((mcRate * qty).toFixed(2));
+      } else if (mcType === 'PER_GRAM') {
+        makingAmount = Number((net * mcRate).toFixed(2));
+      } else if (mcType === 'PERCENTAGE') {
+        makingAmount = Number(((metalVal * mcRate) / 100).toFixed(2));
+      } else {
+        makingAmount = Number((mcRate * qty).toFixed(2));
+      }
+
+      const stoneVal = Number(it.stoneCharge) || 0;
+      const itTotal = Number((metalVal + makingAmount + stoneVal).toFixed(2));
+
+      totalGrossWeight += gross;
+      totalStoneWeight += stoneWt;
+      if (it.metalType === 'SILVER') {
+        totalNetSilverWeight += net;
+      } else {
+        totalNetGoldWeight += net;
+      }
+
+      totalMetalValue += metalVal;
+      totalMakingCharges += makingAmount;
+      totalStoneCharges += stoneVal;
+
+      return {
+        ornamentType: (it.ornamentType || 'Ornament').trim(),
+        metalType: it.metalType || 'GOLD',
+        purity: it.purity || '22K (916 HALLMARK)',
+        hsnCode: it.hsnCode || '7113',
+        hallmarkHUID: (it.hallmarkHUID || '').trim().toUpperCase(),
+        grossWeight: gross,
+        stoneWeight: stoneWt,
+        netWeight: net,
+        metalRatePerGram: ratePerG,
+        metalAmount: metalVal,
+        makingChargeType: mcType,
+        makingChargeRate: mcRate,
+        makingChargeAmount: makingAmount,
+        stoneCharge: stoneVal,
+        itemTotal: itTotal
+      };
+    });
+
+    const grossBillAmount = Number(
+      (totalMetalValue + totalMakingCharges + totalStoneCharges).toFixed(2)
+    );
+
+    // Old Gold / Silver Exchange
+    let exchangeVal = 0;
+    let processedExchange = { hasExchange: false };
+
+    if (oldGoldExchange && oldGoldExchange.hasExchange) {
+      const exGross = Number(oldGoldExchange.grossWeight) || 0;
+      const exLoss = Number(oldGoldExchange.meltingLossWeight) || 0;
+      const exNet = Math.max(0, Number((exGross - exLoss).toFixed(3)));
+      const exPurity = Number(oldGoldExchange.purityPercentage) || 85;
+      const exRate = Number(oldGoldExchange.ratePerGram) || 0;
+      exchangeVal = Number(((exNet * (exPurity / 100)) * exRate).toFixed(2));
+
+      processedExchange = {
+        hasExchange: true,
+        description: (oldGoldExchange.description || 'Old Gold Exchange').trim(),
+        metalType: oldGoldExchange.metalType || 'GOLD',
+        grossWeight: exGross,
+        meltingLossWeight: exLoss,
+        netWeight: exNet,
+        purityPercentage: exPurity,
+        ratePerGram: exRate,
+        exchangeValue: exchangeVal
+      };
+    }
+
+    // Discounts
+    const discount = Number(discountAmount) || 0;
+    const taxableAmount = Math.max(0, Number((grossBillAmount - discount).toFixed(2)));
+
+    // Taxes (CGST & SGST)
+    const taxRate = Number(taxRatePercentage) || 0;
+    let cgst = 0;
+    let sgst = 0;
+    let totalTax = 0;
+
+    if (taxRate > 0) {
+      const halfRate = taxRate / 2;
+      cgst = Number(((taxableAmount * halfRate) / 100).toFixed(2));
+      sgst = Number(((taxableAmount * halfRate) / 100).toFixed(2));
+      totalTax = Number((cgst + sgst).toFixed(2));
+    }
+
+    // Final Net Bill Amount
+    const finalBillAmount = Math.max(
+      0,
+      Number((taxableAmount + totalTax - exchangeVal).toFixed(2))
+    );
+
+    // Payments & Dues
+    const paid = Number(instantPaidAmount) || 0;
+    const remainingDue = Math.max(0, Number((finalBillAmount - paid).toFixed(2)));
+
+    let paymentStatus = 'PAID';
+    if (paid <= 0 && finalBillAmount > 0) {
+      paymentStatus = 'DUE';
+    } else if (remainingDue > 0) {
+      paymentStatus = 'PARTIAL';
+    }
+
+    const billNumber = await generateJewelleryBillNumber();
+
+    const newBill = await JewelleryBill.create({
+      billNumber,
+      billDate: billDate ? new Date(billDate) : new Date(),
+      billType,
+      customerId: customer?._id || null,
+      partyId: finalPartyId,
+      customerName: finalCustomerName,
+      customerMobile: finalMobile,
+      village: finalVillage,
+      address: finalAddress,
+      customerPan: (customerPan || '').trim().toUpperCase(),
+      customerAadhaar: (customerAadhaar || '').trim(),
+      isWalkIn,
+      items: processedItems,
+      totalGrossWeight: Number(totalGrossWeight.toFixed(3)),
+      totalStoneWeight: Number(totalStoneWeight.toFixed(3)),
+      totalNetGoldWeight: Number(totalNetGoldWeight.toFixed(3)),
+      totalNetSilverWeight: Number(totalNetSilverWeight.toFixed(3)),
+      totalMetalValue,
+      totalMakingCharges,
+      totalStoneCharges,
+      grossBillAmount,
+      oldGoldExchange: processedExchange,
+      discountAmount: discount,
+      taxRatePercentage: taxRate,
+      cgstAmount: cgst,
+      sgstAmount: sgst,
+      totalTaxAmount: totalTax,
+      finalBillAmount,
+      instantPaidAmount: paid,
+      remainingDueAmount: remainingDue,
+      paymentStatus,
+      paymentMethod,
+      transactionRef: (transactionRef || '').trim(),
+      dueDate: dueDate ? new Date(dueDate) : null,
+      notes: (notes || '').trim(),
+      recordedBy: req.user?._id || null
+    });
+
+    // Update customer account if registered
+    if (customer) {
+      customer.totalPurchasesAmount = (customer.totalPurchasesAmount || 0) + finalBillAmount;
+      customer.totalAmountPaid = (customer.totalAmountPaid || 0) + paid;
+      customer.outstandingBalance = (customer.outstandingBalance || 0) + remainingDue;
+      await customer.save();
+    }
+
+    // Audit log
+    if (req.user) {
+      await AuditLog.create({
+        userId: req.user._id,
+        userName: req.user.name,
+        action: 'JEWELLERY_BILL_CREATED',
+        entityType: 'JewelleryBill',
+        entityId: newBill._id,
+        details: {
+          billNumber,
+          customerName: finalCustomerName,
+          finalBillAmount,
+          paid,
+          remainingDue
+        },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent')
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Computerized Jewellery Bill generated successfully.',
+      data: { bill: newBill }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 4. List all Jewellery Bills with search, filters & financial aggregates
+ */
+const getBills = async (req, res, next) => {
+  try {
+    const {
+      page = 1,
+      limit = 50,
+      search = '',
+      paymentStatus = '',
+      startDate,
+      endDate
+    } = req.query;
+
+    const query = {};
+
+    if (paymentStatus) {
+      query.paymentStatus = paymentStatus;
+    }
+
+    if (startDate || endDate) {
+      query.billDate = {};
+      if (startDate) query.billDate.$gte = new Date(startDate);
+      if (endDate) {
+        const e = new Date(endDate);
+        e.setHours(23, 59, 59, 999);
+        query.billDate.$lte = e;
+      }
+    }
+
+    if (search && search.trim()) {
+      const s = search.trim();
+      query.$or = [
+        { billNumber: { $regex: s, $options: 'i' } },
+        { customerName: { $regex: s, $options: 'i' } },
+        { customerMobile: { $regex: s, $options: 'i' } },
+        { village: { $regex: s, $options: 'i' } },
+        { 'items.ornamentType': { $regex: s, $options: 'i' } },
+        { 'items.hallmarkHUID': { $regex: s, $options: 'i' } }
+      ];
+    }
+
+    const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+
+    const [bills, totalCount, aggregateData] = await Promise.all([
+      JewelleryBill.find(query)
+        .sort({ billDate: -1, createdAt: -1 })
+        .skip(skip)
+        .limit(parseInt(limit, 10))
+        .populate('customerId', 'customerId name mobileNumber')
+        .populate('recordedBy', 'name role')
+        .lean(),
+      JewelleryBill.countDocuments(query),
+      JewelleryBill.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: null,
+            totalSalesRevenue: { $sum: '$finalBillAmount' },
+            totalPaidAmount: { $sum: '$instantPaidAmount' },
+            totalDueReceivable: { $sum: '$remainingDueAmount' },
+            totalGoldWeightGrams: { $sum: '$totalNetGoldWeight' },
+            totalSilverWeightGrams: { $sum: '$totalNetSilverWeight' },
+            totalMakingCharges: { $sum: '$totalMakingCharges' },
+            totalOldGoldExchanged: { $sum: '$oldGoldExchange.exchangeValue' }
+          }
+        }
+      ])
+    ]);
+
+    const summary = aggregateData[0] || {
+      totalSalesRevenue: 0,
+      totalPaidAmount: 0,
+      totalDueReceivable: 0,
+      totalGoldWeightGrams: 0,
+      totalSilverWeightGrams: 0,
+      totalMakingCharges: 0,
+      totalOldGoldExchanged: 0
+    };
+
+    res.status(200).json({
+      success: true,
+      data: {
+        bills,
+        pagination: {
+          total: totalCount,
+          page: parseInt(page, 10),
+          limit: parseInt(limit, 10),
+          pages: Math.ceil(totalCount / parseInt(limit, 10))
+        },
+        summary
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 5. Get single bill by ID
+ */
+const getBillById = async (req, res, next) => {
+  try {
+    const bill = await JewelleryBill.findById(req.params.id)
+      .populate('customerId')
+      .populate('recordedBy', 'name role');
+
+    if (!bill) {
+      return res.status(404).json({
+        success: false,
+        message: 'Jewellery bill not found.',
+        error: 'BILL_NOT_FOUND'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: { bill }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 6. Record Due Payment for a Jewellery Bill
+ */
+const payBillDue = async (req, res, next) => {
+  try {
+    const { amount, paymentMethod = 'CASH', transactionRef = '', notes = '' } = req.body;
+    const bill = await JewelleryBill.findById(req.params.id);
+
+    if (!bill) {
+      return res.status(404).json({
+        success: false,
+        message: 'Jewellery bill not found.',
+        error: 'BILL_NOT_FOUND'
+      });
+    }
+
+    const payAmt = Number(amount);
+    if (!payAmt || payAmt <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Payment amount must be greater than zero.',
+        error: 'INVALID_AMOUNT'
+      });
+    }
+
+    if (payAmt > bill.remainingDueAmount) {
+      return res.status(400).json({
+        success: false,
+        message: `Amount cannot exceed remaining due of ₹${bill.remainingDueAmount}.`,
+        error: 'AMOUNT_EXCEEDS_DUE'
+      });
+    }
+
+    bill.instantPaidAmount += payAmt;
+    bill.remainingDueAmount = Math.max(0, Number((bill.remainingDueAmount - payAmt).toFixed(2)));
+
+    if (bill.remainingDueAmount === 0) {
+      bill.paymentStatus = 'PAID';
+    } else {
+      bill.paymentStatus = 'PARTIAL';
+    }
+
+    await bill.save();
+
+    // Update customer if linked
+    if (bill.customerId) {
+      const customer = await Customer.findById(bill.customerId);
+      if (customer) {
+        customer.totalAmountPaid = (customer.totalAmountPaid || 0) + payAmt;
+        customer.outstandingBalance = Math.max(0, (customer.outstandingBalance || 0) - payAmt);
+        await customer.save();
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Due payment recorded successfully.',
+      data: { bill }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 7. Ready Stock / Showcase Inventory
+ */
+const getInventory = async (req, res, next) => {
+  try {
+    const { category, metalType, status = 'AVAILABLE', search = '' } = req.query;
+    const query = {};
+
+    if (status) query.status = status;
+    if (category) query.category = category;
+    if (metalType) query.metalType = metalType;
+
+    if (search && search.trim()) {
+      const s = search.trim();
+      query.$or = [
+        { name: { $regex: s, $options: 'i' } },
+        { itemCode: { $regex: s, $options: 'i' } },
+        { hallmarkHUID: { $regex: s, $options: 'i' } }
+      ];
+    }
+
+    const items = await JewelleryItem.find(query).sort({ createdAt: -1 }).lean();
+
+    res.status(200).json({
+      success: true,
+      data: { items }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 8. Add ready stock item
+ */
+const addInventoryItem = async (req, res, next) => {
+  try {
+    const {
+      name,
+      category,
+      metalType = 'GOLD',
+      purity = '22K (916 HALLMARK)',
+      grossWeight,
+      stoneWeight = 0,
+      defaultMakingChargePerGram = 500,
+      hallmarkHUID = '',
+      showcaseLocation = 'Main Showcase',
+      notes = ''
+    } = req.body;
+
+    if (!name || !grossWeight) {
+      return res.status(400).json({
+        success: false,
+        message: 'Item name and gross weight are required.',
+        error: 'REQUIRED_FIELDS_MISSING'
+      });
+    }
+
+    const gross = Number(grossWeight);
+    const stone = Number(stoneWeight) || 0;
+    const net = Math.max(0, Number((gross - stone).toFixed(3)));
+
+    const count = await JewelleryItem.countDocuments();
+    const itemCode = `JWL-${metalType.substring(0, 1)}T-${String(count + 1001)}`;
+
+    const newItem = await JewelleryItem.create({
+      itemCode,
+      name: name.trim(),
+      category: category || 'OTHER',
+      metalType,
+      purity,
+      grossWeight: gross,
+      stoneWeight: stone,
+      netWeight: net,
+      defaultMakingChargePerGram: Number(defaultMakingChargePerGram) || 0,
+      hallmarkHUID: (hallmarkHUID || '').trim().toUpperCase(),
+      showcaseLocation: (showcaseLocation || '').trim(),
+      notes: (notes || '').trim()
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Ornament item cataloged in ready showcase inventory.',
+      data: { item: newItem }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 9. Executive Dashboard Metrics for Jewellery Works
+ */
+const getJewelleryDashboard = async (req, res, next) => {
+  try {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const [rate, totalAgg, todayAgg, recentBills] = await Promise.all([
+      JewelleryRate.findOne().sort({ effectiveDate: -1, createdAt: -1 }),
+      JewelleryBill.aggregate([
+        {
+          $group: {
+            _id: null,
+            totalTurnover: { $sum: '$finalBillAmount' },
+            totalCollected: { $sum: '$instantPaidAmount' },
+            totalDueOutstanding: { $sum: '$remainingDueAmount' },
+            totalGoldSoldGrams: { $sum: '$totalNetGoldWeight' },
+            totalSilverSoldGrams: { $sum: '$totalNetSilverWeight' },
+            totalMakingRevenue: { $sum: '$totalMakingCharges' },
+            totalOldGoldAdjusted: { $sum: '$oldGoldExchange.exchangeValue' },
+            totalBillsCount: { $sum: 1 }
+          }
+        }
+      ]),
+      JewelleryBill.aggregate([
+        { $match: { billDate: { $gte: today } } },
+        {
+          $group: {
+            _id: null,
+            todaySalesRevenue: { $sum: '$finalBillAmount' },
+            todayGoldSoldGrams: { $sum: '$totalNetGoldWeight' },
+            todayBillsCount: { $sum: 1 }
+          }
+        }
+      ]),
+      JewelleryBill.find()
+        .sort({ billDate: -1, createdAt: -1 })
+        .limit(8)
+        .populate('customerId', 'name mobileNumber')
+        .lean()
+    ]);
+
+    const totals = totalAgg[0] || {
+      totalTurnover: 0,
+      totalCollected: 0,
+      totalDueOutstanding: 0,
+      totalGoldSoldGrams: 0,
+      totalSilverSoldGrams: 0,
+      totalMakingRevenue: 0,
+      totalOldGoldAdjusted: 0,
+      totalBillsCount: 0
+    };
+
+    const todayMetrics = todayAgg[0] || {
+      todaySalesRevenue: 0,
+      todayGoldSoldGrams: 0,
+      todayBillsCount: 0
+    };
+
+    res.status(200).json({
+      success: true,
+      data: {
+        rates: rate,
+        totals,
+        todayMetrics,
+        recentBills
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = {
+  getDailyRates,
+  updateDailyRates,
+  createBill,
+  getBills,
+  getBillById,
+  payBillDue,
+  getInventory,
+  addInventoryItem,
+  getJewelleryDashboard
+};

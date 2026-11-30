@@ -1,0 +1,23 @@
+{
+  "name": "ma-bishalaxmi-erp",
+  "version": "1.0.0",
+  "description": "Multi-Business ERP Management System for Ma Bishalaxmi Enterprise & Maa Bishalaxmi Jewellery Works",
+  "scripts": {
+    "build": "npm --prefix client run build",
+    "build:client": "npm --prefix client run build",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "install:all": "npm install --prefix server && npm install --prefix client",
+    "start": "node server/server.js"
+  },
+  "keywords": [
+    "inventory-management",
+    "erp",
+    "mern",
+    "bengali",
+    "maity-and-sonas"
+  ],
+  "author": "Maity and Sonas Business",
+  "license": "ISC"
+}
+
