@@ -11,6 +11,8 @@ dotenv.config({ path: path.resolve(__dirname, '.env') });
 
 const connectDB = require('./src/config/db');
 const seedAdminUser = require('./src/utils/seedAdmin');
+const seedSampleInventory = require('./src/utils/seedInventory');
+const seedFisheryData = require('./src/utils/seedFisheryData');
 const errorHandler = require('./src/middleware/errorHandler');
 const { authenticateToken, requireModule } = require('./src/middleware/auth');
 
@@ -44,17 +46,18 @@ const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:3000',
   'http://127.0.0.1:5173',
+  'https://ma-bishalaxmi-erp-8rgd.vercel.app',
   process.env.CLIENT_URL
 ].filter(Boolean);
 
 app.use(
   cors({
     origin: function (origin, callback) {
-      // Allow requests with no origin (e.g. mobile apps, curl, server-to-server)
-      if (!origin || allowedOrigins.includes(origin)) {
+      // Allow requests from localhost, configured client, and Vercel domains
+      if (!origin || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
         return callback(null, true);
       }
-      return callback(null, true); // Dev-friendly fallback
+      return callback(null, true);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -81,7 +84,7 @@ app.get('/', (req, res) => {
     <!DOCTYPE html>
     <html>
       <head>
-        <title>Ma Bishalaxmi Enterprise — API Server</title>
+        <title>Ma Bishalakshmi Enterprise — API Server</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f8fafc; color: #1e293b; }
           .card { background: white; padding: 2.5rem; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); text-align: center; max-width: 480px; border: 1px solid #e2e8f0; }
@@ -93,7 +96,7 @@ app.get('/', (req, res) => {
       <body>
         <div class="card">
           <div class="badge">API ONLINE & CONNECTED</div>
-          <h1 style="margin: 0 0 0.5rem; font-size: 1.5rem;">Ma Bishalaxmi Enterprise</h1>
+          <h1 style="margin: 0 0 0.5rem; font-size: 1.5rem;">Ma Bishalakshmi Enterprise</h1>
           <p style="color: #64748b; font-size: 0.875rem; margin: 0;">Backend REST API Server is running on port 5000 connected to MongoDB Atlas.</p>
           <a class="btn" href="http://localhost:5173">Open Business Web App (Port 5173) &rarr;</a>
         </div>
