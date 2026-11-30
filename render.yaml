@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: ma-bishalaxmi-backend
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        value: mongodb+srv://subhamgiri5233_db_user:cBtAT60vB9hU5Fmb@cluster0.6eachq9.mongodb.net/maity_sonas_business?retryWrites=true&w=majority
+      - key: JWT_SECRET
+        value: maity_and_sonas_super_secure_jwt_secret_key_2026_production_grade
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: ADMIN_NAME
+        value: Pritam Maity
+      - key: ADMIN_MOBILE
+        value: "8927797623"
+      - key: ADMIN_PASSWORD
+        value: Pritam@2002
+      - key: CLIENT_URL
+        value: https://ma-bishalaxmi-erp-8rgd.vercel.app
