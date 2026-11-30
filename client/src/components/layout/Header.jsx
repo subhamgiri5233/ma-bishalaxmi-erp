@@ -6,14 +6,12 @@ import {
   Globe,
   LogOut,
   KeyRound,
-  User as UserIcon,
   ChevronDown,
   Check,
   Store,
   Fish,
   Wheat,
-  Sparkles,
-  LayoutGrid
+  Sparkles
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import Modal from '../common/Modal';
@@ -22,6 +20,65 @@ import Button from '../common/Button';
 import Badge from '../common/Badge';
 import { authService } from '../../services/authService';
 
+const MODULES = [
+  {
+    id: 'BUSINESS',
+    nameEn: 'Ma Bishalaxmi Enterprise',
+    nameBn: 'মা বিশালাক্ষী এন্টারপ্রাইজ',
+    shortEn: 'Enterprise',
+    shortBn: 'এন্টারপ্রাইজ',
+    path: '/dashboard',
+    icon: Store,
+    color: 'text-emerald-700',
+    activeBg: 'bg-white text-emerald-800 shadow-2xs border border-emerald-300 font-extrabold',
+    hoverColor: 'hover:text-emerald-800',
+    iconColor: 'text-emerald-600',
+    badgeBg: 'bg-emerald-50 text-emerald-800 border-emerald-200'
+  },
+  {
+    id: 'JEWELLERY',
+    nameEn: 'Maa Bishalaxmi Jewellery Works',
+    nameBn: 'মা বিশালাক্ষী জুয়েলারি ওয়ার্কস',
+    shortEn: 'Jewellery',
+    shortBn: 'জুয়েলারি',
+    path: '/jewellery/billing',
+    icon: Sparkles,
+    color: 'text-amber-900',
+    activeBg: 'bg-white text-amber-950 shadow-2xs border border-amber-400 font-extrabold',
+    hoverColor: 'hover:text-amber-900',
+    iconColor: 'text-amber-500',
+    badgeBg: 'bg-amber-50 text-amber-900 border-amber-200'
+  },
+  {
+    id: 'RICE_TRADING',
+    nameEn: 'Rice Trading Management',
+    nameBn: 'ধান ব্যবসা পরিচালনা',
+    shortEn: 'Rice Trading',
+    shortBn: 'ধান ব্যবসা',
+    path: '/rice/dashboard',
+    icon: Wheat,
+    color: 'text-amber-800',
+    activeBg: 'bg-white text-amber-900 shadow-2xs border border-amber-300 font-extrabold',
+    hoverColor: 'hover:text-amber-800',
+    iconColor: 'text-amber-600',
+    badgeBg: 'bg-amber-50 text-amber-900 border-amber-200'
+  },
+  {
+    id: 'FISHERY',
+    nameEn: 'Fishery Management',
+    nameBn: 'মৎস্য খামার পরিচালনা',
+    shortEn: 'Fishery',
+    shortBn: 'মৎস্য খামার',
+    path: '/fishery/dashboard',
+    icon: Fish,
+    color: 'text-cyan-800',
+    activeBg: 'bg-white text-cyan-900 shadow-2xs border border-cyan-300 font-extrabold',
+    hoverColor: 'hover:text-cyan-800',
+    iconColor: 'text-cyan-600',
+    badgeBg: 'bg-cyan-50 text-cyan-900 border-cyan-200'
+  }
+];
+
 const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }) => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -29,6 +86,7 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [moduleMenuOpen, setModuleMenuOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
   // Change password form states
@@ -41,6 +99,7 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
 
   const userMenuRef = useRef(null);
   const langMenuRef = useRef(null);
+  const moduleMenuRef = useRef(null);
 
   // Close menus when clicking outside
   useEffect(() => {
@@ -51,6 +110,9 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
       if (langMenuRef.current && !langMenuRef.current.contains(e.target)) {
         setLangMenuOpen(false);
       }
+      if (moduleMenuRef.current && !moduleMenuRef.current.contains(e.target)) {
+        setModuleMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -59,6 +121,20 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
   const handleLanguageSwitch = (langCode) => {
     changeLanguage(langCode);
     setLangMenuOpen(false);
+  };
+
+  const handleHamburgerClick = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      if (onOpenMobileMenu) {
+        onOpenMobileMenu();
+        return;
+      }
+    }
+    if (onToggleSidebar) {
+      onToggleSidebar();
+    } else if (onOpenMobileMenu) {
+      onOpenMobileMenu();
+    }
   };
 
   const handlePasswordSubmit = async (e) => {
@@ -94,129 +170,158 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
     }
   };
 
+  const isBn = i18n.language === 'bn';
+  const currentModule = MODULES.find((m) => m.id === activeModule) || MODULES[0];
+  const CurrentModuleIcon = currentModule.icon;
+
   return (
     <>
       <header className="h-16 bg-white border-b border-slate-200/80 px-2.5 sm:px-4 md:px-8 flex items-center justify-between sticky top-0 z-30 select-none">
-        {/* Left Side: Navigation Toggle (Desktop & Mobile) + Brand/Module Switcher */}
-        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-          {/* Hamburger Menu Toggle (Mobile always, and Desktop only when sidebar is collapsed) */}
+        {/* Left Side: Hamburger Toggle + Brand Emblem + Module Selector */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          {/* Hamburger Menu Toggle (Mobile always, Desktop when sidebar is collapsed) */}
           <button
             type="button"
-            onClick={onToggleSidebar || onOpenMobileMenu}
+            onClick={handleHamburgerClick}
             className={`p-1.5 sm:p-2 -ml-0.5 sm:-ml-1 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus:outline-none shrink-0 ${
               desktopSidebarOpen ? 'md:hidden' : 'block'
             }`}
             aria-label="Toggle navigation menu"
-            title={i18n.language === 'bn' ? 'মেনু প্রদর্শন' : 'Expand sidebar'}
+            title={isBn ? 'মেনু প্রদর্শন' : 'Expand sidebar'}
           >
             <Menu className="w-5 h-5" />
           </button>
 
-          {/* Enterprise Module Switcher (Super Admin) or Module Badge */}
+          {/* Website Emblem Logo (shown on mobile or when desktop sidebar is collapsed) */}
+          <div
+            className={`items-center gap-2 shrink-0 ${desktopSidebarOpen ? 'hidden' : 'flex'}`}
+            title="Ma Bishalaxmi"
+          >
+            <img
+              src="/favicon.svg"
+              alt="Ma Bishalaxmi"
+              className="w-7 h-7 sm:w-8 sm:h-8 object-contain rounded-lg"
+            />
+            <span className="font-bold text-slate-900 text-xs sm:text-sm hidden lg:inline">
+              {isBn ? 'মা বিশালাক্ষী' : 'Ma Bishalaxmi'}
+            </span>
+          </div>
+
+          {/* Mobile-only Emblem Logo (shown on mobile when sidebar is offscreen) */}
+          <div className="flex md:hidden items-center shrink-0">
+            <img
+              src="/favicon.svg"
+              alt="Ma Bishalaxmi"
+              className="w-7 h-7 object-contain rounded-lg"
+            />
+          </div>
+
+          {/* Enterprise Module Switcher (Super Admin) */}
           {isAdmin ? (
-            <div className="flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  switchModule('BUSINESS');
-                  navigate('/dashboard');
-                }}
-                className={`flex items-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                  activeModule === 'BUSINESS'
-                    ? 'bg-white text-emerald-700 shadow-2xs border border-emerald-200/80'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-                title="Ma Bishalaxmi Enterprise"
-              >
-                <Store className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="hidden lg:inline">
-                  {i18n.language === 'bn' ? 'মা বিশালাক্ষী এন্টারপ্রাইজ' : 'Ma Bishalaxmi Enterprise'}
-                </span>
-                <span className="hidden sm:inline lg:hidden">
-                  {i18n.language === 'bn' ? 'বিল্ডিং' : 'Enterprise'}
-                </span>
-              </button>
+            <>
+              {/* Desktop & Tablet: Segmented Pill Switcher */}
+              <div className="hidden sm:flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200 shrink-0">
+                {MODULES.map((mod) => {
+                  const Icon = mod.icon;
+                  const isSelected = activeModule === mod.id;
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => {
+                        switchModule(mod.id);
+                        navigate(mod.path);
+                      }}
+                      className={`flex items-center gap-1.5 px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                        isSelected ? mod.activeBg : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                      title={isBn ? mod.nameBn : mod.nameEn}
+                    >
+                      <Icon className={`w-4 h-4 shrink-0 ${isSelected ? mod.iconColor : 'text-slate-400'}`} />
+                      <span className="hidden lg:inline">{isBn ? mod.nameBn : mod.nameEn}</span>
+                      <span className="inline lg:hidden">{isBn ? mod.shortBn : mod.shortEn}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  switchModule('JEWELLERY');
-                  navigate('/jewellery/billing');
-                }}
-                className={`flex items-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                  activeModule === 'JEWELLERY'
-                    ? 'bg-white text-amber-900 shadow-2xs border border-amber-400 font-extrabold'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-                title="Maa Bishalaxmi Jewellery Works"
-              >
-                <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-                <span className="hidden lg:inline">
-                  {i18n.language === 'bn' ? 'জুয়েলারি ওয়ার্কস' : 'Jewellery Works'}
-                </span>
-                <span className="hidden sm:inline lg:hidden">
-                  {i18n.language === 'bn' ? 'জুয়েলারি' : 'Jewellery'}
-                </span>
-              </button>
+              {/* Mobile View (< sm): Sleek Active Module Pill Dropdown */}
+              <div className="relative sm:hidden" ref={moduleMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setModuleMenuOpen(!moduleMenuOpen)}
+                  className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-bold transition-all shadow-2xs ${currentModule.badgeBg}`}
+                  title={isBn ? currentModule.nameBn : currentModule.nameEn}
+                >
+                  <CurrentModuleIcon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate max-w-[105px]">
+                    {isBn ? currentModule.shortBn : currentModule.shortEn}
+                  </span>
+                  <ChevronDown
+                    className={`w-3 h-3 transition-transform ${moduleMenuOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  switchModule('RICE_TRADING');
-                  navigate('/rice/dashboard');
-                }}
-                className={`flex items-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                  activeModule === 'RICE_TRADING'
-                    ? 'bg-white text-amber-800 shadow-2xs border border-amber-300/80'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-                title="Rice Trading"
-              >
-                <Wheat className="w-4 h-4 text-amber-600 shrink-0" />
-                <span className="hidden lg:inline">
-                  {i18n.language === 'bn' ? 'ধান ব্যবসা' : 'Rice Trading'}
-                </span>
-                <span className="hidden sm:inline lg:hidden">
-                  {i18n.language === 'bn' ? 'ধান' : 'Rice'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  switchModule('FISHERY');
-                  navigate('/fishery/dashboard');
-                }}
-                className={`flex items-center gap-1.5 px-2 sm:px-2.5 lg:px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                  activeModule === 'FISHERY'
-                    ? 'bg-white text-cyan-800 shadow-2xs border border-cyan-300/80'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-                title="Fishery Management"
-              >
-                <Fish className="w-4 h-4 text-cyan-600 shrink-0" />
-                <span className="hidden lg:inline">
-                  {i18n.language === 'bn' ? 'মৎস্য খামার' : 'Fishery'}
-                </span>
-                <span className="hidden sm:inline lg:hidden">
-                  {i18n.language === 'bn' ? 'মৎস্য' : 'Fishery'}
-                </span>
-              </button>
-            </div>
+                {moduleMenuOpen && (
+                  <div className="absolute left-0 mt-2 w-64 rounded-xl bg-white shadow-2xl border border-slate-200 py-1.5 z-50">
+                    <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                      {isBn ? 'ব্যবসা মডিউল নির্বাচন করুন' : 'Select Business Module'}
+                    </div>
+                    {MODULES.map((mod) => {
+                      const Icon = mod.icon;
+                      const isSelected = activeModule === mod.id;
+                      return (
+                        <button
+                          key={mod.id}
+                          type="button"
+                          onClick={() => {
+                            switchModule(mod.id);
+                            navigate(mod.path);
+                            setModuleMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-3 py-2 text-xs text-left transition-colors ${
+                            isSelected
+                              ? 'bg-emerald-50/70 font-bold text-slate-900'
+                              : 'text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${mod.badgeBg}`}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-xs truncate">
+                                {isBn ? mod.shortBn : mod.shortEn}
+                              </p>
+                              <p className="text-[10px] text-slate-400 truncate">
+                                {isBn ? mod.nameBn : mod.nameEn}
+                              </p>
+                            </div>
+                          </div>
+                          {isSelected && <Check className="w-4 h-4 text-emerald-600 shrink-0 ml-2" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
           ) : isFisheryEmployee ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-800 text-xs font-bold">
-              <Fish className="w-3.5 h-3.5 text-cyan-600" />
-              <span>{i18n.language === 'bn' ? 'মৎস্য খামার কর্মী পোর্টাল' : 'Fishery Employee Portal'}</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-800 text-xs font-bold">
+              <Fish className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+              <span>{isBn ? 'মৎস্য খামার কর্মী পোর্টাল' : 'Fishery Employee Portal'}</span>
             </div>
           ) : activeModule === 'RICE_TRADING' ? (
-            <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-              <Wheat className="w-3.5 h-3.5 text-amber-600" />
-              <span>{i18n.language === 'bn' ? 'ধান ব্যবসা' : 'Rice Trading Management'}</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+              <Wheat className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>{isBn ? 'ধান ব্যবসা' : 'Rice Trading Management'}</span>
             </div>
           ) : (
-            <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-              <Store className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{i18n.language === 'bn' ? 'মা বিশালাক্ষী এন্টারপ্রাইজ' : 'Ma Bishalaxmi Enterprise'}</span>
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+              <Store className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span>{isBn ? 'মা বিশালাক্ষী এন্টারপ্রাইজ' : 'Ma Bishalaxmi Enterprise'}</span>
             </div>
           )}
         </div>
@@ -230,7 +335,7 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
               className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors"
             >
               <Globe className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span>{i18n.language === 'bn' ? 'বাংলা' : 'English'}</span>
+              <span>{isBn ? 'বাংলা' : 'English'}</span>
               <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
             </button>
 
@@ -241,14 +346,14 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
                   className="w-full flex items-center justify-between px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium"
                 >
                   <span>English</span>
-                  {i18n.language === 'en' && <Check className="w-3.5 h-3.5 text-brand-600" />}
+                  {!isBn && <Check className="w-3.5 h-3.5 text-emerald-600" />}
                 </button>
                 <button
                   onClick={() => handleLanguageSwitch('bn')}
                   className="w-full flex items-center justify-between px-3.5 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium font-bengali"
                 >
                   <span>বাংলা (Bengali)</span>
-                  {i18n.language === 'bn' && <Check className="w-3.5 h-3.5 text-brand-600" />}
+                  {isBn && <Check className="w-3.5 h-3.5 text-emerald-600" />}
                 </button>
               </div>
             )}
@@ -258,9 +363,9 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
           <div className="relative" ref={userMenuRef}>
             <button
               onClick={() => setUserMenuOpen(!userMenuOpen)}
-              className="flex items-center gap-2.5 p-1.5 pl-2.5 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all text-left"
+              className="flex items-center gap-2 p-1 sm:p-1.5 sm:pl-2.5 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all text-left"
             >
-              <div className="w-7 h-7 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-bold text-xs shrink-0">
+              <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs shrink-0">
                 {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
               </div>
               <div className="hidden sm:block text-left">
@@ -390,4 +495,3 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
 };
 
 export default Header;
-
