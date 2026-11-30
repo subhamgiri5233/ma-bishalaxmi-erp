@@ -3,30 +3,29 @@
 
 ---
 
-### 1. How to Upload Project to GitHub
+### 1. How to Upload Project to GitHub (`subhamgiri5233`)
 
-Follow these simple steps from PowerShell or Command Prompt in the `e:\Pritam` folder:
+The Git repository has already been **initialized and committed** on branch `main`!
+The remote has already been configured to: `https://github.com/subhamgiri5233/ma-bishalaxmi-erp.git`
 
-#### Step 1: Initialize Git Repository (if not already done)
+#### Step 1: Create the empty repository on GitHub
+1. Open your browser and go to: **https://github.com/new**
+2. Repository name: `ma-bishalaxmi-erp`
+3. Description: `Ma Bishalaxmi Enterprise & Maa Bishalaxmi Jewellery Works ERP`
+4. Set visibility: **Public** or **Private** (do NOT check "Add a README file", do NOT add `.gitignore`)
+5. Click **Create repository**.
+
+#### Step 2: Push your code to GitHub
+
+**Method A (Direct via Push Script — No Git installation needed):**
+Generate a GitHub Personal Access Token at https://github.com/settings/tokens (classic token with `repo` permission), then run:
 ```bash
-git init
+node push_to_github.js YOUR_GITHUB_TOKEN
 ```
 
-#### Step 2: Add all files (the `.gitignore` is already configured to automatically exclude `node_modules` and `.env` secrets)
+**Method B (If using Git in terminal or VS Code):**
+In VS Code or terminal:
 ```bash
-git add .
-```
-
-#### Step 3: Create your first commit
-```bash
-git commit -m "feat: complete multi-business ERP system with computerized jewellery invoice, paddy trading, fishery and building materials"
-```
-
-#### Step 4: Link to your GitHub Repository
-Go to [GitHub](https://github.com/new), create a new repository (e.g., `ma-bishalaxmi-erp`), and run:
-```bash
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/ma-bishalaxmi-erp.git
 git push -u origin main
 ```
 
