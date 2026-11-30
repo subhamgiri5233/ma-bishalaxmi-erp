@@ -82,8 +82,8 @@ const LoginPage = () => {
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
           {/* Brand Header */}
           <div className="text-center mb-6">
-            <div className="w-12 h-12 bg-brand-600 rounded-2xl mx-auto flex items-center justify-center text-white shadow-sm mb-3">
-              <Store className="w-6 h-6" />
+            <div className="w-16 h-16 mx-auto mb-3.5 shadow-md rounded-2xl overflow-hidden ring-2 ring-emerald-500/20">
+              <img src="/favicon.svg" alt="Ma Bishalaxmi Logo" className="w-full h-full object-contain" />
             </div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
               {t('brand.name')}

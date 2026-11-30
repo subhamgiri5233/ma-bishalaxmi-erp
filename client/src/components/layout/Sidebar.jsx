@@ -333,8 +333,12 @@ const Sidebar = ({ onClose, onToggleSidebar }) => {
             <Menu className="w-5 h-5" />
           </button>
         )}
-        <div className={`w-9 h-9 rounded-xl ${brandTheme.bg} text-white flex items-center justify-center shrink-0 shadow-xs`}>
-          <BrandIcon className="w-4.5 h-4.5" />
+        <div className={`w-9 h-9 rounded-xl ${brandTheme.bg} overflow-hidden shrink-0 shadow-xs flex items-center justify-center`}>
+          {isFishery || isRice || isJewellery ? (
+            <BrandIcon className="w-4.5 h-4.5 text-white" />
+          ) : (
+            <img src="/favicon.svg" alt="Ma Bishalaxmi Logo" className="w-full h-full object-contain" />
+          )}
         </div>
         <div className="min-w-0">
           <h1 className="font-bold text-slate-900 text-xs leading-tight tracking-tight truncate">
