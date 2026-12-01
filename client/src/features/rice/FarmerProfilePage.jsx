@@ -962,9 +962,9 @@ const FarmerProfilePage = () => {
                           </div>
                           <div className="text-right">
                             <span className="font-bold">
-                              {it.debit > 0 ? `+₹${it.debit}` : `-₹${it.credit}`}
+                              {it.debit > 0 ? `+₹${Number(it.debit).toLocaleString('en-IN')}` : `-₹${Number(it.credit || 0).toLocaleString('en-IN')}`}
                             </span>
-                            <span className="text-[9px] text-slate-600 block">Bal: ₹{it.runningAdvance}</span>
+                            <span className="text-[9px] text-slate-600 block">Bal: ₹{Number(it.runningAdvance || 0).toLocaleString('en-IN')}</span>
                           </div>
                         </div>
                       ))}

@@ -347,7 +347,7 @@ const CustomerBillingPrintModal = ({ isOpen, onClose, customerId, initialCustome
                                   </div>
                                   <div className="flex justify-between text-[10px] text-slate-700 pl-2">
                                     <span>
-                                      {it.quantity.toLocaleString('en-IN')} {it.unit} @ ₹{it.rate.toFixed(2)}
+                                      {it.quantity.toLocaleString('en-IN')} {it.unit} @ ₹{Number(it.rate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                     </span>
                                     <span className="font-bold font-mono text-slate-900">
                                       ₹{it.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -361,7 +361,7 @@ const CustomerBillingPrintModal = ({ isOpen, onClose, customerId, initialCustome
                             <div className="flex justify-between text-[9px] mt-1 pt-0.5 border-t border-dashed border-slate-200 text-slate-600 pl-1">
                               <span>Bill: ₹{billTotal.toLocaleString('en-IN')} | Paid: ₹{Number(s.amountPaid || 0).toLocaleString('en-IN')}</span>
                               <span className="font-bold text-rose-700 font-mono">
-                                Due: ₹{billDue.toFixed(2)}
+                                Due: ₹{Number(billDue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </span>
                             </div>
                           </div>
@@ -612,7 +612,7 @@ const CustomerBillingPrintModal = ({ isOpen, onClose, customerId, initialCustome
                                     <div key={i} className="flex flex-wrap items-center justify-between gap-1.5">
                                       <span className="font-bold text-slate-900">{it.name}</span>
                                       <span className="text-[11px] text-slate-600 font-mono bg-slate-100 px-1.5 py-0.5 rounded">
-                                        {it.quantity.toLocaleString('en-IN')} {it.unit} @ ₹{it.rate.toFixed(2)}
+                                        {it.quantity.toLocaleString('en-IN')} {it.unit} @ ₹{Number(it.rate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                       </span>
                                     </div>
                                   ))}
@@ -620,7 +620,7 @@ const CustomerBillingPrintModal = ({ isOpen, onClose, customerId, initialCustome
                               </td>
                               <td className="py-2.5 px-2.5 text-right font-semibold whitespace-nowrap">{totalQty.toLocaleString('en-IN')}</td>
                               <td className="py-2.5 px-2.5 text-right font-mono whitespace-nowrap">
-                                {saleItems.length === 1 ? `₹${saleItems[0].rate.toFixed(2)}` : 'Various'}
+                                {saleItems.length === 1 ? `₹${Number(saleItems[0].rate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'Various'}
                               </td>
                               <td className="py-2.5 px-2.5 text-right font-bold text-slate-900 whitespace-nowrap">
                                 ₹{billTotal.toLocaleString('en-IN')}

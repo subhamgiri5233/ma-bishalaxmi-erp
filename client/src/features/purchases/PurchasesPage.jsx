@@ -309,9 +309,9 @@ const PurchasesPage = () => {
                         {p.categoryName || p.categoryId?.name}
                       </td>
                       <td className="py-3 px-4 font-bold text-slate-800">
-                        {p.quantity} {p.unit}
+                        {Number(p.quantity || 0).toLocaleString('en-IN')} {p.unit}
                       </td>
-                      <td className="py-3 px-4 text-slate-700 font-medium">₹{Number(unitRate).toFixed(2)}</td>
+                      <td className="py-3 px-4 text-slate-700 font-medium">₹{Number(unitRate).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="py-3 px-4 font-bold text-slate-900">₹{p.totalAmount?.toLocaleString('en-IN')}</td>
                       <td className="py-3 px-4 text-slate-600">
                         {p.supplierName || (i18n.language === 'bn' ? 'সাধারণ সরবরাহকারী' : 'General Supplier')}
@@ -441,7 +441,7 @@ const PurchasesPage = () => {
                 <span>{i18n.language === 'bn' ? 'প্রতি ইউনিটের খরচ (স্বয়ংক্রিয়)' : 'Cost Per Unit (Auto)'}</span>
               </div>
               <div className="text-lg font-bold text-emerald-900 mt-0.5">
-                ₹{calculatedCostPerUnit} {activeCategory ? `/ ${activeCategory.unit}` : ''}
+                ₹{Number(calculatedCostPerUnit || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {activeCategory ? `/ ${activeCategory.unit}` : ''}
               </div>
             </div>
           </div>
@@ -539,7 +539,7 @@ const PurchasesPage = () => {
                 </span>
               </div>
               <div className="pt-2 flex justify-between text-xs text-slate-600">
-                <span>{i18n.language === 'bn' ? 'প্রতি ইউনিটের খরচ:' : 'Unit Rate:'} ₹{selectedPurchase.unitRate?.toFixed(2)}</span>
+                <span>{i18n.language === 'bn' ? 'প্রতি ইউনিটের খরচ:' : 'Unit Rate:'} ₹{Number(selectedPurchase.unitRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                 <span className="font-bold text-slate-900 text-sm">
                   {i18n.language === 'bn' ? 'মোট:' : 'Total:'} ₹{selectedPurchase.totalAmount?.toLocaleString('en-IN')}
                 </span>

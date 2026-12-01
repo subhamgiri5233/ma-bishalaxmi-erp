@@ -4,6 +4,8 @@ const JewelleryItem = require('../models/JewelleryItem');
 const Customer = require('../models/Customer');
 const Party = require('../models/Party');
 const AuditLog = require('../models/AuditLog');
+const { generateCustomerId } = require('../services/inventoryService');
+const { ensureCustomerModuleSeparation } = require('./customerController');
 
 /**
  * Helper to generate sequential Jewellery Bill Number: JWL-YYYYMM-XXXX
@@ -199,12 +201,11 @@ const createBill = async (req, res, next) => {
       }
 
       if (cleanMobile) {
-        customer = await Customer.findOne({ mobileNumber: cleanMobile });
+        customer = await Customer.findOne({ mobileNumber: cleanMobile, businessModule: 'JEWELLERY' });
       }
 
       if (!customer) {
-        const custCount = await Customer.countDocuments();
-        const customerCode = `CUST-${String(custCount + 1001)}`;
+        const customerCode = await generateCustomerId('JEWELLERY');
 
         let party = null;
         if (cleanMobile) {
@@ -224,19 +225,15 @@ const createBill = async (req, res, next) => {
 
         customer = await Customer.create({
           customerId: customerCode,
+          businessModule: 'JEWELLERY',
           name: cleanName,
-          mobileNumber: cleanMobile || '0000000000',
+          mobileNumber: cleanMobile,
           address: cleanVillage,
           partyId: party?._id || null,
           totalPurchasesAmount: 0,
           totalAmountPaid: 0,
           outstandingBalance: 0
         });
-
-        if (party) {
-          party.linkedAccounts.buildingCustomerId = customer._id;
-          await party.save();
-        }
       }
 
       finalCustomerName = customer.name;
@@ -253,7 +250,7 @@ const createBill = async (req, res, next) => {
       finalAddress = (address || '').trim();
 
       if (finalMobile) {
-        customer = await Customer.findOne({ mobileNumber: finalMobile });
+        customer = await Customer.findOne({ mobileNumber: finalMobile, businessModule: 'JEWELLERY' });
         if (customer) {
           finalPartyId = customer.partyId || null;
         }
@@ -820,6 +817,46 @@ const getJewelleryDashboard = async (req, res, next) => {
   }
 };
 
+/**
+ * 10. List existing customers exclusively belonging to Jewellery Works
+ */
+const getJewelleryCustomers = async (req, res, next) => {
+  try {
+    await ensureCustomerModuleSeparation();
+
+    const { search = '', limit = 500 } = req.query;
+    const query = {
+      businessModule: 'JEWELLERY',
+      status: 'ACTIVE',
+      name: {
+        $nin: ['Walk-in Customer', 'সাধারণ নগদ গ্রাহক', 'সাধারণ গ্রাহক (Walk-in)', 'সাধারণ গ্রাহক (Walk-in Customer)']
+      }
+    };
+
+    if (search && search.trim()) {
+      const s = search.trim();
+      query.$or = [
+        { name: { $regex: s, $options: 'i' } },
+        { mobileNumber: { $regex: s, $options: 'i' } },
+        { customerId: { $regex: s, $options: 'i' } },
+        { address: { $regex: s, $options: 'i' } }
+      ];
+    }
+
+    const customers = await Customer.find(query)
+      .sort({ name: 1 })
+      .limit(parseInt(limit, 10) || 500)
+      .lean();
+
+    res.status(200).json({
+      success: true,
+      data: { customers }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getDailyRates,
   updateDailyRates,
@@ -829,5 +866,6 @@ module.exports = {
   payBillDue,
   getInventory,
   addInventoryItem,
-  getJewelleryDashboard
+  getJewelleryDashboard,
+  getJewelleryCustomers
 };

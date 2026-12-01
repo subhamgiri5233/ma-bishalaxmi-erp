@@ -62,6 +62,7 @@ const SalesPage = () => {
 
   // Form states
   const [customerSelectionType, setCustomerSelectionType] = useState('EXISTING'); // 'EXISTING', 'NEW', 'WALKIN'
+  const [customerSearch, setCustomerSearch] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [customCustomerName, setCustomCustomerName] = useState('');
   const [customCustomerMobile, setCustomCustomerMobile] = useState('');
@@ -133,7 +134,7 @@ const SalesPage = () => {
     try {
       const [catRes, custRes] = await Promise.all([
         categoryService.getCategories({ status: 'ACTIVE' }),
-        customerService.getCustomers({ limit: 100 })
+        customerService.getCustomers({ businessModule: 'BUSINESS', limit: 500 })
       ]);
       if (catRes.success && catRes.data?.categories) setCategories(catRes.data.categories);
       if (custRes.success && custRes.data?.customers) setCustomers(custRes.data.customers);
@@ -149,7 +150,8 @@ const SalesPage = () => {
 
   const handleOpenAddModal = () => {
     setCustomerSelectionType('EXISTING');
-    setSelectedCustomerId(customers[0]?._id || '');
+    setCustomerSearch('');
+    setSelectedCustomerId('');
     setCustomCustomerName('');
     setCustomCustomerMobile('');
     setSalesDate(new Date().toISOString().split('T')[0]);
@@ -232,7 +234,11 @@ const SalesPage = () => {
     let custName = '';
     let custMobile = '';
 
-    if (customerSelectionType === 'EXISTING' && activeCustomer) {
+    if (customerSelectionType === 'EXISTING') {
+      if (!activeCustomer) {
+        setFormError(i18n.language === 'bn' ? 'অনুগ্রহ করে তালিকা থেকে একজন গ্রাহক নির্বাচন করুন' : 'Please select an existing customer from the list');
+        return;
+      }
       custId = activeCustomer._id;
       custName = activeCustomer.name;
       custMobile = activeCustomer.mobileNumber;
@@ -621,27 +627,64 @@ const SalesPage = () => {
             </div>
 
             {customerSelectionType === 'EXISTING' && (
-              <div>
+              <div className="space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                    placeholder={i18n.language === 'bn' ? 'গ্রাহকের নাম বা মোবাইল নম্বর দিয়ে খুঁজুন...' : 'Search customer by name, mobile, or ID...'}
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
                 <select
                   value={selectedCustomerId}
                   onChange={(e) => setSelectedCustomerId(e.target.value)}
+                  required={customerSelectionType === 'EXISTING'}
                   className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium"
                 >
-                  {customers.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} — {i18n.language === 'bn' ? 'বর্তমান বাকি:' : 'Due:'} ₹
-                      {c.outstandingBalance || 0}
-                    </option>
-                  ))}
+                  <option value="">
+                    {i18n.language === 'bn' ? '-- গ্রাহক নির্বাচন করুন --' : '-- Choose Existing Customer --'}
+                  </option>
+                  {customers
+                    .filter((c) => {
+                      if (!customerSearch.trim()) return true;
+                      const q = customerSearch.trim().toLowerCase();
+                      return (
+                        (c.name || '').toLowerCase().includes(q) ||
+                        (c.mobileNumber || '').toLowerCase().includes(q) ||
+                        (c.customerId || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} — {i18n.language === 'bn' ? 'বর্তমান বাকি:' : 'Due:'} ₹
+                        {Number(c.outstandingBalance || 0).toLocaleString('en-IN')}
+                      </option>
+                    ))}
                 </select>
-                {activeCustomer && activeCustomer.outstandingBalance > 0 && (
-                  <div className="mt-1.5 text-xs text-rose-600 font-semibold flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3" />
-                    <span>
-                      {i18n.language === 'bn'
-                        ? `এই গ্রাহকের পূর্বের বাকি রয়েছে: ₹${activeCustomer.outstandingBalance}`
-                        : `Customer currently has an outstanding debt of ₹${activeCustomer.outstandingBalance}`}
-                    </span>
+                {activeCustomer && (
+                  <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs flex flex-wrap items-center justify-between gap-1 text-emerald-900">
+                    <div>
+                      <span className="font-bold">{activeCustomer.name}</span>
+                      {activeCustomer.customerId && (
+                        <span className="ml-1.5 font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                          {activeCustomer.customerId}
+                        </span>
+                      )}
+                      {activeCustomer.mobileNumber && (
+                        <span className="ml-2 text-[11px] font-mono text-emerald-700">{activeCustomer.mobileNumber}</span>
+                      )}
+                    </div>
+                    {activeCustomer.outstandingBalance > 0 && (
+                      <span className="text-rose-600 font-bold flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" />
+                        {i18n.language === 'bn'
+                          ? `পূর্বের বাকি: ₹${Number(activeCustomer.outstandingBalance).toLocaleString('en-IN')}`
+                          : `Previous Due: ₹${Number(activeCustomer.outstandingBalance).toLocaleString('en-IN')}`}
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
@@ -1032,16 +1075,16 @@ const SalesPage = () => {
                     selectedSale.items.map((it, idx) => (
                       <tr key={idx}>
                         <td className="p-2.5 font-semibold text-slate-900">{it.categoryName}</td>
-                        <td className="p-2.5">{it.quantity} {it.unit}</td>
-                        <td className="p-2.5">₹{it.sellingRate}</td>
+                        <td className="p-2.5">{Number(it.quantity || 0).toLocaleString('en-IN')} {it.unit}</td>
+                        <td className="p-2.5">₹{Number(it.sellingRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                         <td className="p-2.5 text-right font-bold text-slate-900">₹{it.totalAmount?.toLocaleString('en-IN')}</td>
                       </tr>
                     ))
                   ) : (
                     <tr>
                       <td className="p-2.5 font-semibold text-slate-900">{selectedSale.categoryName}</td>
-                      <td className="p-2.5">{selectedSale.quantity} {selectedSale.unit}</td>
-                      <td className="p-2.5">₹{selectedSale.sellingRate}</td>
+                      <td className="p-2.5">{Number(selectedSale.quantity || 0).toLocaleString('en-IN')} {selectedSale.unit}</td>
+                      <td className="p-2.5">₹{Number(selectedSale.sellingRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="p-2.5 text-right font-bold text-slate-900">₹{selectedSale.totalAmount?.toLocaleString('en-IN')}</td>
                     </tr>
                   )}

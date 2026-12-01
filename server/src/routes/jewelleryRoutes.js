@@ -20,6 +20,9 @@ router.post('/bills', jewelleryController.createBill);
 router.get('/bills/:id', jewelleryController.getBillById);
 router.post('/bills/:id/pay-due', jewelleryController.payBillDue);
 
+// Jewellery Customers (strictly isolated)
+router.get('/customers', jewelleryController.getJewelleryCustomers);
+
 // Showcase Ready Stock
 router.get('/inventory', jewelleryController.getInventory);
 router.post('/inventory', jewelleryController.addInventoryItem);

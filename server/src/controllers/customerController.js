@@ -1,17 +1,67 @@
 const Customer = require('../models/Customer');
 const Sale = require('../models/Sale');
 const Payment = require('../models/Payment');
+const JewelleryBill = require('../models/JewelleryBill');
 const { generateCustomerId } = require('../services/inventoryService');
 const { logAudit } = require('../services/auditService');
 
+let moduleSeparationChecked = false;
+
 /**
- * Get paginated customers list with search and debt filtering
+ * Ensures legacy Customer records without businessModule are cleanly assigned
+ * to either 'JEWELLERY' or 'BUSINESS' without cross-module mixing.
+ */
+const ensureCustomerModuleSeparation = async () => {
+  if (moduleSeparationChecked) return;
+  try {
+    const untagged = await Customer.find({ businessModule: { $exists: false } }).select('_id customerId').lean();
+    if (untagged.length > 0) {
+      const untaggedIds = untagged.map((c) => c._id);
+      const [saleCustIds, jewelleryCustIds] = await Promise.all([
+        Sale.distinct('customerId', { customerId: { $in: untaggedIds } }),
+        JewelleryBill.distinct('customerId', { customerId: { $in: untaggedIds } })
+      ]);
+
+      const saleSet = new Set(saleCustIds.map((id) => String(id)));
+      const jewellerySet = new Set(jewelleryCustIds.map((id) => String(id)));
+
+      const jewelleryOnlyIds = untaggedIds.filter((id) => {
+        const sId = String(id);
+        return jewellerySet.has(sId) && !saleSet.has(sId);
+      });
+
+      const businessIds = untaggedIds.filter((id) => !jewelleryOnlyIds.some((jId) => String(jId) === String(id)));
+
+      if (jewelleryOnlyIds.length > 0) {
+        await Customer.updateMany({ _id: { $in: jewelleryOnlyIds } }, { $set: { businessModule: 'JEWELLERY' } });
+      }
+      if (businessIds.length > 0) {
+        await Customer.updateMany({ _id: { $in: businessIds } }, { $set: { businessModule: 'BUSINESS' } });
+      }
+    }
+    moduleSeparationChecked = true;
+  } catch (err) {
+    console.error('Customer module separation check error:', err.message);
+  }
+};
+
+/**
+ * Get paginated customers list with search and debt filtering (strictly section-isolated)
  */
 const getCustomers = async (req, res, next) => {
   try {
-    const { search, status, hasDue, page = 1, limit = 25, sort = 'name' } = req.query || {};
+    await ensureCustomerModuleSeparation();
 
-    const query = {};
+    const { search, status, hasDue, businessModule = 'BUSINESS', page = 1, limit = 25, sort = 'name' } = req.query || {};
+
+    const targetModule = businessModule === 'JEWELLERY' ? 'JEWELLERY' : 'BUSINESS';
+    const query = {
+      businessModule: targetModule,
+      name: {
+        $nin: ['Walk-in Customer', 'সাধারণ নগদ গ্রাহক', 'সাধারণ গ্রাহক (Walk-in)', 'সাধারণ গ্রাহক (Walk-in Customer)']
+      }
+    };
+
     if (status) query.status = status;
     if (hasDue === 'true' || hasDue === true) {
       query.outstandingBalance = { $gt: 0 };
@@ -108,7 +158,8 @@ const getCustomerById = async (req, res, next) => {
  */
 const createCustomer = async (req, res, next) => {
   try {
-    const { name, mobileNumber, address, notes } = req.body;
+    const { name, mobileNumber, address, notes, businessModule = 'BUSINESS' } = req.body;
+    const targetModule = businessModule === 'JEWELLERY' ? 'JEWELLERY' : 'BUSINESS';
 
     if (!name || !name.trim()) {
       return res.status(400).json({
@@ -118,9 +169,10 @@ const createCustomer = async (req, res, next) => {
       });
     }
 
-    const customerId = await generateCustomerId();
+    const customerId = await generateCustomerId(targetModule);
     const customer = await Customer.create({
       customerId,
+      businessModule: targetModule,
       name: name.trim(),
       mobileNumber: (mobileNumber || '').trim(),
       address: (address || '').trim(),
@@ -134,7 +186,7 @@ const createCustomer = async (req, res, next) => {
       action: 'CUSTOMER_CREATED',
       entityType: 'Customer',
       entityId: customer._id,
-      details: { customerId, name: customer.name, mobile: customer.mobileNumber },
+      details: { customerId, businessModule: targetModule, name: customer.name, mobile: customer.mobileNumber },
       ipAddress: req.ip,
       userAgent: req.get('user-agent')
     });
@@ -297,6 +349,7 @@ module.exports = {
   getCustomerById,
   createCustomer,
   updateCustomer,
-  getCustomerProfile360
+  getCustomerProfile360,
+  ensureCustomerModuleSeparation
 };
 

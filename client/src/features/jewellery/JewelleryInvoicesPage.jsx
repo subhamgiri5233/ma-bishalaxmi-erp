@@ -377,9 +377,9 @@ const JewelleryInvoicesPage = () => {
             <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1">
               <div>বিল নং: <strong className="font-mono">{billForPayDue.billNumber}</strong></div>
               <div>গ্রাহক: <strong>{billForPayDue.customerName}</strong></div>
-              <div>মোট বিল: ₹{billForPayDue.finalBillAmount}</div>
+              <div>মোট বিল: ₹{Number(billForPayDue.finalBillAmount || 0).toLocaleString('en-IN')}</div>
               <div className="text-rose-700 font-bold">
-                অবশিষ্ট বাকি দেনা: ₹{billForPayDue.remainingDueAmount}
+                অবশিষ্ট বাকি দেনা: ₹{Number(billForPayDue.remainingDueAmount || 0).toLocaleString('en-IN')}
               </div>
             </div>
 

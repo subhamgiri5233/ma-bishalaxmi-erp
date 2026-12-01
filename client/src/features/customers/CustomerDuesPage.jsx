@@ -53,7 +53,7 @@ const CustomerDuesPage = () => {
   const fetchDebtors = async () => {
     try {
       setLoading(true);
-      const params = { hasDue: true, sort: 'balance_desc' };
+      const params = { businessModule: 'BUSINESS', hasDue: true, sort: 'balance_desc' };
       if (search) params.search = search;
 
       const res = await customerService.getCustomers(params);
@@ -341,7 +341,7 @@ const CustomerDuesPage = () => {
                 <span>
                   {i18n.language === 'bn' ? 'অবশিষ্ট বাকি থাকবে:' : 'Remaining Balance will be:'}{' '}
                   <strong>
-                    ₹{Math.max(0, Number(((activeCustomer.outstandingBalance || 0) - Number(payAmount || 0)).toFixed(2)))}
+                    ₹{Math.max(0, Number(((activeCustomer.outstandingBalance || 0) - Number(payAmount || 0)).toFixed(2))).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </strong>
                 </span>
                 <button

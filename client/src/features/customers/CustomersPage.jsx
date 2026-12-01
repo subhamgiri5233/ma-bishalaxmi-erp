@@ -49,7 +49,7 @@ const CustomersPage = () => {
   const fetchCustomers = async () => {
     try {
       setLoading(true);
-      const params = {};
+      const params = { businessModule: 'BUSINESS' };
       if (search) params.search = search;
       if (hasDueOnly) params.hasDue = true;
 
@@ -81,7 +81,7 @@ const CustomersPage = () => {
 
     try {
       setFormLoading(true);
-      const res = await customerService.createCustomer(formData);
+      const res = await customerService.createCustomer({ ...formData, businessModule: 'BUSINESS' });
       if (res.success) {
         setIsAddModalOpen(false);
         setFormData({ name: '', mobileNumber: '', address: '', notes: '' });

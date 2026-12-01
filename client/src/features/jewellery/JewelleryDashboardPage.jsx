@@ -81,12 +81,12 @@ const JewelleryDashboardPage = () => {
         <div className="flex flex-wrap items-center gap-3">
           <div className="bg-black/35 px-4 py-2 rounded-xl border border-yellow-500/30 text-center">
             <span className="text-[10px] text-amber-300 font-bold block uppercase">22K সোনা (916)</span>
-            <span className="text-lg font-black font-mono text-yellow-400">₹{rates.goldRate22K || 7480}/g</span>
+            <span className="text-lg font-black font-mono text-yellow-400">₹{Number(rates.goldRate22K || 7480).toLocaleString('en-IN')}/g</span>
           </div>
 
           <div className="bg-black/35 px-4 py-2 rounded-xl border border-yellow-500/30 text-center">
             <span className="text-[10px] text-amber-300 font-bold block uppercase">রূপা (Silver)</span>
-            <span className="text-lg font-black font-mono text-white">₹{rates.silverRate || 98}/g</span>
+            <span className="text-lg font-black font-mono text-white">₹{Number(rates.silverRate || 98).toLocaleString('en-IN')}/g</span>
           </div>
 
           <Button

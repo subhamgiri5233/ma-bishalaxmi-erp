@@ -529,7 +529,7 @@ const ProcurementsPage = () => {
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap text-slate-700 font-medium">
-                        ₹{proc.ratePerUnit}/{proc.inputUnit}
+                        ₹{Number(proc.ratePerUnit || 0).toLocaleString('en-IN')}/{proc.inputUnit}
                       </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-slate-900">
                         ₹{Number(proc.grossPurchaseValue || 0).toLocaleString('en-IN')}
@@ -648,7 +648,7 @@ const ProcurementsPage = () => {
                   <option value="">{isBengali ? '-- কৃষক নির্বাচন করুন --' : '-- Choose Farmer --'}</option>
                   {farmersList.map((f) => (
                     <option key={f._id} value={f._id}>
-                      {f.name} ({f.village}) — Adv Bal: ₹{f.currentAdvanceBalance || 0}
+                      {f.name} ({f.village}) — Adv Bal: ₹{Number(f.currentAdvanceBalance || 0).toLocaleString('en-IN')}
                     </option>
                   ))}
                 </select>
@@ -1273,7 +1273,7 @@ const ProcurementsPage = () => {
                       </div>
                       <div className="flex justify-between">
                         <span>RATE:</span>
-                        <span>₹{selectedProcurementForPrint.ratePerUnit} / {selectedProcurementForPrint.inputUnit}</span>
+                        <span>₹{Number(selectedProcurementForPrint.ratePerUnit || 0).toLocaleString('en-IN')} / {selectedProcurementForPrint.inputUnit}</span>
                       </div>
                     </div>
 
@@ -1376,7 +1376,7 @@ const ProcurementsPage = () => {
                           {selectedProcurementForPrint.netWeight} {selectedProcurementForPrint.inputUnit} ({selectedProcurementForPrint.netWeightKg} KG)
                         </td>
                         <td className="py-2 px-3 border-r border-slate-200 text-right font-mono">
-                          ₹{selectedProcurementForPrint.ratePerUnit}/{selectedProcurementForPrint.inputUnit}
+                          ₹{Number(selectedProcurementForPrint.ratePerUnit || 0).toLocaleString('en-IN')}/{selectedProcurementForPrint.inputUnit}
                         </td>
                         <td className="py-2 px-3 text-right font-bold font-mono text-slate-900">
                           ₹{Number(selectedProcurementForPrint.grossPurchaseValue || 0).toLocaleString('en-IN')}

@@ -9,6 +9,17 @@ const customerSchema = new mongoose.Schema(
       trim: true,
       uppercase: true
     },
+    businessModule: {
+      type: String,
+      enum: ['BUSINESS', 'JEWELLERY'],
+      default: 'BUSINESS',
+      index: true
+    },
+    partyId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Party',
+      default: null
+    },
     name: {
       type: String,
       required: [true, 'Customer name is required'],
@@ -63,9 +74,9 @@ const customerSchema = new mongoose.Schema(
   }
 );
 
-customerSchema.index({ name: 1 });
-customerSchema.index({ mobileNumber: 1 });
-customerSchema.index({ outstandingBalance: -1 });
+customerSchema.index({ businessModule: 1, name: 1 });
+customerSchema.index({ businessModule: 1, mobileNumber: 1 });
+customerSchema.index({ businessModule: 1, outstandingBalance: -1 });
 
 const Customer = mongoose.model('Customer', customerSchema);
 

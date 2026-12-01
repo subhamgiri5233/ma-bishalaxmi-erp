@@ -17,10 +17,23 @@ const generateVoucherNumber = async (prefix, Model) => {
   return `${prefix}-${yearMonth}-${sequence}`;
 };
 
-// Helper to generate readable sequential customer ID
-const generateCustomerId = async () => {
+// Helper to generate readable sequential customer ID scoped by business section
+const generateCustomerId = async (businessModule = 'BUSINESS') => {
+  const prefix = businessModule === 'JEWELLERY' ? 'JCUST-' : 'CUST-';
+  const lastCustomer = await Customer.findOne({ customerId: { $regex: `^${prefix}` } })
+    .sort({ customerId: -1 })
+    .select('customerId')
+    .lean();
+
+  if (lastCustomer && lastCustomer.customerId) {
+    const num = parseInt(lastCustomer.customerId.replace(prefix, ''), 10);
+    if (!isNaN(num)) {
+      return `${prefix}${num + 1}`;
+    }
+  }
+
   const count = await Customer.countDocuments();
-  return `CUST-${String(count + 1001)}`;
+  return `${prefix}${String(count + 1001)}`;
 };
 
 /**
@@ -271,21 +284,35 @@ const recordSale = async ({
     if (creditDetails.dueDate) resolvedDueDate = new Date(creditDetails.dueDate);
   }
 
-  // 5. Resolve Customer Account
+  // 5. Resolve Customer Account (Strictly isolated to BUSINESS module)
   let resolvedCustomer = null;
   const targetCustName = (customerName || '').trim();
   const targetCustMobile = (customerMobile || '').trim();
+  const lowerName = targetCustName.toLowerCase();
+  const isWalkInName =
+    !targetCustName ||
+    lowerName === 'others' ||
+    lowerName.includes('walk-in') ||
+    targetCustName === 'সাধারণ নগদ গ্রাহক' ||
+    targetCustName === 'সাধারণ গ্রাহক';
 
   if (customerId) {
     resolvedCustomer = await Customer.findById(customerId);
-  } else if (targetCustName && targetCustName.toLowerCase() !== 'others' && targetCustName.toLowerCase() !== 'walk-in') {
+    if (resolvedCustomer && !resolvedCustomer.businessModule) {
+      resolvedCustomer.businessModule = 'BUSINESS';
+    }
+  } else if (!isWalkInName) {
     if (targetCustMobile) {
-      resolvedCustomer = await Customer.findOne({ mobileNumber: targetCustMobile });
+      resolvedCustomer = await Customer.findOne({
+        mobileNumber: targetCustMobile,
+        $or: [{ businessModule: 'BUSINESS' }, { businessModule: { $exists: false } }]
+      });
     }
     if (!resolvedCustomer) {
-      const generatedId = await generateCustomerId();
+      const generatedId = await generateCustomerId('BUSINESS');
       resolvedCustomer = await Customer.create({
         customerId: generatedId,
+        businessModule: 'BUSINESS',
         name: targetCustName,
         mobileNumber: targetCustMobile,
         status: 'ACTIVE'
@@ -318,8 +345,8 @@ const recordSale = async ({
     salesDate: salesDate ? new Date(salesDate) : new Date(),
     customerId: resolvedCustomer ? resolvedCustomer._id : null,
     customerCode: resolvedCustomer ? resolvedCustomer.customerId : '',
-    customerName: targetCustName || (resolvedCustomer ? resolvedCustomer.name : 'Walk-in Customer'),
-    customerMobile: targetCustMobile || (resolvedCustomer ? resolvedCustomer.mobileNumber : ''),
+    customerName: resolvedCustomer ? resolvedCustomer.name : (targetCustName || 'Walk-in Customer'),
+    customerMobile: resolvedCustomer ? (resolvedCustomer.mobileNumber || targetCustMobile) : targetCustMobile,
     items: processedItems,
     // Convenience fields
     categoryId: processedItems[0]?.categoryId,

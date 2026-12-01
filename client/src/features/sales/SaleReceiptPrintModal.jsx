@@ -278,13 +278,13 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                         <span className="text-[9px] font-normal text-slate-600">({it.unit})</span>
                       </td>
                       <td className="py-1 px-1 text-center whitespace-nowrap">
-                        {it.quantity}
+                        {Number(it.quantity || 0).toLocaleString('en-IN')}
                       </td>
                       <td className="py-1 px-1 text-right whitespace-nowrap">
-                        {it.sellingRate?.toFixed(2)}
+                        {Number(it.sellingRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="py-1 pl-1 text-right font-bold whitespace-nowrap">
-                        {it.totalAmount?.toFixed(2)}
+                        {Number(it.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                     </tr>
                   ))}
@@ -380,7 +380,7 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                   alt="UPI QR"
                   className="w-20 h-20 p-0.5 bg-white border border-slate-700"
                 />
-                <span className="text-[8px] font-bold mt-1 uppercase tracking-wider">Scan &amp; Pay via UPI: ₹{upiPayable}</span>
+                <span className="text-[8px] font-bold mt-1 uppercase tracking-wider">Scan &amp; Pay via UPI: ₹{upiPayable.toLocaleString('en-IN')}</span>
                 <span className="text-[8px] font-mono font-semibold text-slate-800">{upiId}</span>
                 <span className="text-[7px] text-slate-600">GPay • PhonePe • Paytm • BHIM</span>
               </div>
@@ -512,9 +512,9 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                     <tr key={idx}>
                       <td className="p-2.5 text-slate-400 font-mono">{idx + 1}</td>
                       <td className="p-2.5 font-bold text-slate-900">{it.categoryName}</td>
-                      <td className="p-2.5 text-center font-semibold">{it.quantity} {it.unit}</td>
-                      <td className="p-2.5 text-right font-mono">₹{it.sellingRate?.toFixed(2)}</td>
-                      <td className="p-2.5 text-right font-bold font-mono">₹{it.totalAmount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                      <td className="p-2.5 text-center font-semibold">{Number(it.quantity || 0).toLocaleString('en-IN')} {it.unit}</td>
+                      <td className="p-2.5 text-right font-mono">₹{Number(it.sellingRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                      <td className="p-2.5 text-right font-bold font-mono">₹{Number(it.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   ))}
                 </tbody>

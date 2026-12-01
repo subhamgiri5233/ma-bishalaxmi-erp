@@ -55,3 +55,26 @@ export const numberToWordsClean = (amount) => {
   const words = numberToEnglishWords(amount);
   return words.replace(/^Rupees\s+/i, '');
 };
+
+/**
+ * Formats numbers in the Indian Numbering System (e.g. 1,25,000.00)
+ */
+export const formatINR = (amount, decimals = 2) => {
+  const num = Number(amount || 0);
+  if (isNaN(num)) return decimals > 0 ? '0.00' : '0';
+  return num.toLocaleString('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  });
+};
+
+/**
+ * Formats generic numbers/quantities in the Indian Numbering System (e.g. 1,250)
+ */
+export const formatINNumber = (val, maxDecimals = 3) => {
+  const num = Number(val || 0);
+  if (isNaN(num)) return '0';
+  return num.toLocaleString('en-IN', {
+    maximumFractionDigits: maxDecimals
+  });
+};

@@ -17,10 +17,10 @@ import {
   X,
   Wallet,
   ShieldCheck,
-  Scale
+  Scale,
+  Search
 } from 'lucide-react';
 import { jewelleryService } from '../../services/jewelleryService';
-import { customerService } from '../../services/customerService';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
@@ -64,8 +64,9 @@ const JewelleryBillingPage = () => {
     notes: ''
   });
 
-  // Customers
+  // Customers (Strictly Jewellery Works section)
   const [customersList, setCustomersList] = useState([]);
+  const [customerSearch, setCustomerSearch] = useState('');
   const [loading, setLoading] = useState(false);
 
   // Form States
@@ -146,14 +147,16 @@ const JewelleryBillingPage = () => {
 
   const fetchCustomers = async () => {
     try {
-      const res = await customerService.getCustomers({ limit: 150 });
+      const res = await jewelleryService.getCustomers({ limit: 500 });
       if (res.success && res.data?.customers) {
         setCustomersList(res.data.customers);
       }
     } catch (err) {
-      console.error('Failed to load customers:', err);
+      console.error('Failed to load jewellery customers:', err);
     }
   };
+
+  const selectedJewelleryCustomer = customersList.find((c) => c._id === selectedCustomerId);
 
   // Add Item (Completely blank item)
   const handleAddItem = () => {
@@ -389,7 +392,7 @@ const JewelleryBillingPage = () => {
         setFormError(res.message || 'Failed to generate bill');
       }
     } catch (err) {
-      setFormError(err.response?.data?.message || 'Server error while generating computerized bill');
+      setFormError(err.message || err.response?.data?.message || 'Server error while generating computerized bill');
     } finally {
       setSubmitting(false);
     }
@@ -420,15 +423,15 @@ const JewelleryBillingPage = () => {
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 bg-black/25 p-2 rounded-xl border border-amber-600/30">
           <div className="px-2.5 py-1 bg-amber-950/70 rounded-lg border border-yellow-500/30 text-center">
             <span className="text-[10px] text-amber-300 block font-bold">22K সোনা (916)</span>
-            <span className="text-xs sm:text-sm font-black font-mono text-yellow-400">₹{rates.goldRate22K}/g</span>
+            <span className="text-xs sm:text-sm font-black font-mono text-yellow-400">₹{Number(rates.goldRate22K || 0).toLocaleString('en-IN')}/g</span>
           </div>
           <div className="px-2.5 py-1 bg-amber-950/70 rounded-lg border border-yellow-500/30 text-center">
             <span className="text-[10px] text-amber-300 block font-bold">24K খাঁটি সোনা</span>
-            <span className="text-xs sm:text-sm font-black font-mono text-yellow-300">₹{rates.goldRate24K}/g</span>
+            <span className="text-xs sm:text-sm font-black font-mono text-yellow-300">₹{Number(rates.goldRate24K || 0).toLocaleString('en-IN')}/g</span>
           </div>
           <div className="px-2.5 py-1 bg-slate-900/70 rounded-lg border border-slate-400/30 text-center">
             <span className="text-[10px] text-slate-300 block font-bold">রূপা (Silver)</span>
-            <span className="text-xs sm:text-sm font-black font-mono text-white">₹{rates.silverRate}/g</span>
+            <span className="text-xs sm:text-sm font-black font-mono text-white">₹{Number(rates.silverRate || 0).toLocaleString('en-IN')}/g</span>
           </div>
 
           <Button
@@ -504,28 +507,89 @@ const JewelleryBillingPage = () => {
 
           <div className="pt-4">
             {customerSelectionType === 'EXISTING' && (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {isBengali ? 'বিদ্যমান গ্রাহক নির্বাচন করুন *' : 'Select Customer *'}
-                </label>
-                <select
-                  value={selectedCustomerId}
-                  onChange={(e) => setSelectedCustomerId(e.target.value)}
-                  className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 font-medium focus:ring-2 focus:ring-amber-500"
-                  required={customerSelectionType === 'EXISTING'}
-                >
-                  <option value="">{isBengali ? '-- গ্রাহক নির্বাচন করুন --' : '-- Choose Customer --'}</option>
-                  {customersList.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} {c.address ? `— ${c.address}` : ''} [বাকি: ₹{c.outstandingBalance || 0}]
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div className="sm:col-span-3 space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      {isBengali ? 'জুয়েলারি গ্রাহক নির্বাচন করুন *' : 'Select Jewellery Customer *'}
+                    </label>
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={customerSearch}
+                        onChange={(e) => setCustomerSearch(e.target.value)}
+                        placeholder={isBengali ? 'নাম, মোবাইল বা ঠিকানা দিয়ে খুঁজুন...' : 'Search by name, mobile, or address...'}
+                        className="w-full h-9 pl-8 pr-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 focus:ring-2 focus:ring-amber-500"
+                      />
+                    </div>
+                    <select
+                      value={selectedCustomerId}
+                      onChange={(e) => setSelectedCustomerId(e.target.value)}
+                      className="w-full h-10 px-3 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 font-medium focus:ring-2 focus:ring-amber-500"
+                      required={customerSelectionType === 'EXISTING'}
+                    >
+                      <option value="">{isBengali ? '-- জুয়েলারি গ্রাহক নির্বাচন করুন --' : '-- Choose Jewellery Customer --'}</option>
+                      {customersList
+                        .filter((c) => {
+                          if (!customerSearch.trim()) return true;
+                          const q = customerSearch.trim().toLowerCase();
+                          return (
+                            (c.name || '').toLowerCase().includes(q) ||
+                            (c.mobileNumber || '').toLowerCase().includes(q) ||
+                            (c.address || '').toLowerCase().includes(q) ||
+                            (c.customerId || '').toLowerCase().includes(q)
+                          );
+                        })
+                        .map((c) => (
+                          <option key={c._id} value={c._id}>
+                            {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} {c.address ? `— ${c.address}` : ''} [বাকি: ₹{Number(c.outstandingBalance || 0).toLocaleString('en-IN')}]
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      {isBengali ? 'বিল তারিখ *' : 'Bill Date *'}
+                    </label>
+                    <Input
+                      type="date"
+                      value={billDate}
+                      onChange={(e) => setBillDate(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {selectedJewelleryCustomer && (
+                  <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs flex flex-wrap items-center justify-between gap-2 text-amber-950">
+                    <div>
+                      <span className="font-bold">{selectedJewelleryCustomer.name}</span>
+                      {selectedJewelleryCustomer.customerId && (
+                        <span className="ml-1.5 font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-amber-200">
+                          {selectedJewelleryCustomer.customerId}
+                        </span>
+                      )}
+                      {selectedJewelleryCustomer.mobileNumber && (
+                        <span className="ml-2 font-mono text-slate-700">{selectedJewelleryCustomer.mobileNumber}</span>
+                      )}
+                      {selectedJewelleryCustomer.address && (
+                        <span className="ml-2 text-slate-600">• {selectedJewelleryCustomer.address}</span>
+                      )}
+                    </div>
+                    {selectedJewelleryCustomer.outstandingBalance > 0 && (
+                      <span className="font-bold text-rose-700">
+                        {isBengali ? 'পূর্বের বাকি:' : 'Previous Due:'} ₹{Number(selectedJewelleryCustomer.outstandingBalance).toLocaleString('en-IN')}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
             {customerSelectionType === 'NEW' && (
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-amber-50/40 p-3.5 rounded-xl border border-amber-200/80">
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 bg-amber-50/40 p-3.5 rounded-xl border border-amber-200/80">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
                     {isBengali ? 'গ্রাহকের নাম *' : 'Customer Name *'}
@@ -567,6 +631,17 @@ const JewelleryBillingPage = () => {
                     placeholder="PAN / Aadhaar"
                     value={customerPan}
                     onChange={(e) => setCustomerPan(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    {isBengali ? 'বিল তারিখ *' : 'Bill Date *'}
+                  </label>
+                  <Input
+                    type="date"
+                    value={billDate}
+                    onChange={(e) => setBillDate(e.target.value)}
+                    required
                   />
                 </div>
               </div>

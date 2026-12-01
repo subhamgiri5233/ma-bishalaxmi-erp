@@ -525,7 +525,7 @@ const FarmerAdvancesPage = () => {
                   <option value="">{isBengali ? '-- কৃষক বেছে নিন --' : '-- Choose Farmer --'}</option>
                   {farmersList.map((f) => (
                     <option key={f._id} value={f._id}>
-                      {f.name} ({f.village}) — Mob: {f.mobileNumber} [Adv Bal: ₹{f.currentAdvanceBalance || 0}]
+                      {f.name} ({f.village}) — Mob: {f.mobileNumber} [Adv Bal: ₹{Number(f.currentAdvanceBalance || 0).toLocaleString('en-IN')}]
                     </option>
                   ))}
                 </select>

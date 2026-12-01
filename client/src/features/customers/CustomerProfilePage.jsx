@@ -395,8 +395,8 @@ const CustomerProfilePage = () => {
                       <td className="py-3 px-4 font-mono font-medium text-slate-900">{s.invoiceNumber}</td>
                       <td className="py-3 px-4 text-slate-600 text-xs">{new Date(s.salesDate).toLocaleDateString()}</td>
                       <td className="py-3 px-4 font-semibold text-slate-800">{s.categoryName}</td>
-                      <td className="py-3 px-4 font-medium text-slate-800">{s.quantity} {s.unit}</td>
-                      <td className="py-3 px-4 text-slate-600">₹{s.sellingRate}</td>
+                      <td className="py-3 px-4 font-medium text-slate-800">{Number(s.quantity || 0).toLocaleString('en-IN')} {s.unit}</td>
+                      <td className="py-3 px-4 text-slate-600">₹{Number(s.sellingRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="py-3 px-4 font-bold text-slate-900">₹{s.totalAmount?.toLocaleString('en-IN')}</td>
                       <td className="py-3 px-4 text-emerald-700 font-semibold">₹{s.amountPaid?.toLocaleString('en-IN')}</td>
                       <td className="py-3 px-4 text-rose-600 font-bold">

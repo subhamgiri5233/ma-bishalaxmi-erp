@@ -360,13 +360,13 @@ const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
                         <span className="text-[9px] font-normal text-slate-600">({it.unit})</span>
                       </td>
                       <td className="py-1 px-1 text-center whitespace-nowrap font-bold">
-                        {it.quantity}
+                        {Number(it.quantity || 0).toLocaleString('en-IN')}
                       </td>
                       <td className="py-1 px-1 text-right whitespace-nowrap">
-                        ₹{it.unitRate?.toFixed(2)}
+                        ₹{Number(it.unitRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </td>
                       <td className="py-1 pl-1 text-right font-bold whitespace-nowrap">
-                        ₹{it.totalAmount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        ₹{Number(it.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
                   ))}
@@ -379,7 +379,7 @@ const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
               <div className="space-y-1 text-[11px]">
                 <div className="flex justify-between">
                   <span>TOTAL ITEMS:</span>
-                  <span className="font-bold">{items.length} (Qty: {totalQty} {primaryUnit})</span>
+                  <span className="font-bold">{items.length} (Qty: {Number(totalQty || 0).toLocaleString('en-IN')} {primaryUnit})</span>
                 </div>
                 <div className="flex justify-between text-xs font-bold pt-1 border-t border-dashed border-slate-400">
                   <span>GRAND TOTAL COST:</span>
@@ -387,7 +387,7 @@ const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
                 </div>
                 <div className="flex justify-between text-[10px] text-slate-600 pt-1">
                   <span>UNIT INWARD RATE:</span>
-                  <span>₹{primaryRate} / {primaryUnit}</span>
+                  <span>₹{Number(primaryRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / {primaryUnit}</span>
                 </div>
               </div>
 
@@ -545,10 +545,10 @@ const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
                         {it.code && <div className="text-[10px] font-normal text-slate-400 font-mono">Code: {it.code}</div>}
                       </td>
                       <td className="p-2.5 text-center text-slate-600">{it.unit}</td>
-                      <td className="p-2.5 text-right font-bold text-slate-900">{it.quantity}</td>
-                      <td className="p-2.5 text-right font-mono">₹{it.unitRate?.toFixed(2)}</td>
+                      <td className="p-2.5 text-right font-bold text-slate-900">{Number(it.quantity || 0).toLocaleString('en-IN')}</td>
+                      <td className="p-2.5 text-right font-mono">₹{Number(it.unitRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="p-2.5 text-right font-bold font-mono text-slate-900">
-                        ₹{it.totalAmount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        ₹{Number(it.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
                   ))}
@@ -572,11 +572,11 @@ const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
                   <div className="w-64 space-y-1.5 text-xs">
                     <div className="flex justify-between text-slate-600">
                       <span>Total Quantity:</span>
-                      <span className="font-bold text-slate-900">{totalQty} {primaryUnit}</span>
+                      <span className="font-bold text-slate-900">{Number(totalQty || 0).toLocaleString('en-IN')} {primaryUnit}</span>
                     </div>
                     <div className="flex justify-between text-slate-600">
                       <span>Average Cost Rate:</span>
-                      <span className="font-mono">₹{primaryRate} / {primaryUnit}</span>
+                      <span className="font-mono">₹{Number(primaryRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / {primaryUnit}</span>
                     </div>
                     <div className="flex justify-between text-slate-900 font-extrabold text-sm border-t border-slate-300 pt-1.5 bg-emerald-50 p-2 rounded border border-emerald-200">
                       <span>Total Purchase Cost:</span>

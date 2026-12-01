@@ -493,7 +493,7 @@ const PaddySalesPage = () => {
                       <div className="text-[10px] text-slate-500 font-normal">{s.quantitySoldKg} KG</div>
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap text-slate-700">
-                      ₹{s.saleRatePerUnit}/{s.inputUnit}
+                      ₹{Number(s.saleRatePerUnit || 0).toLocaleString('en-IN')}/{s.inputUnit}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-slate-900">
                       ₹{Number(s.grossSaleValue || 0).toLocaleString('en-IN')}
@@ -1055,7 +1055,7 @@ const PaddySalesPage = () => {
                       {selectedSaleForPrint.quantitySold} {selectedSaleForPrint.inputUnit} ({selectedSaleForPrint.quantitySoldKg} KG)
                     </td>
                     <td className="py-2 px-3 border-r border-slate-200 text-right font-mono">
-                      ₹{selectedSaleForPrint.saleRatePerUnit}/{selectedSaleForPrint.inputUnit}
+                      ₹{Number(selectedSaleForPrint.saleRatePerUnit || 0).toLocaleString('en-IN')}/{selectedSaleForPrint.inputUnit}
                     </td>
                     <td className="py-2 px-3 text-right font-black font-mono text-slate-900">
                       ₹{Number(selectedSaleForPrint.grossSaleValue || 0).toLocaleString('en-IN')}

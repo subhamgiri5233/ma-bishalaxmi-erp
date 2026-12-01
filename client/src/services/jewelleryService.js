@@ -32,6 +32,11 @@ export const jewelleryService = {
     return api.post(`/jewellery/bills/${id}/pay-due`, paymentData);
   },
 
+  // Customers (strictly Jewellery module)
+  getCustomers: async (params = {}) => {
+    return api.get('/jewellery/customers', { params });
+  },
+
   // Showcase Stock
   getInventory: async (params = {}) => {
     return api.get('/jewellery/inventory', { params });

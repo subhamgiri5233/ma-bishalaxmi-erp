@@ -593,8 +593,8 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                         </div>
                       </td>
                       <td className="py-1 text-right whitespace-nowrap">{Number(it.netWeight).toFixed(3)}g</td>
-                      <td className="py-1 text-right whitespace-nowrap">{it.metalRatePerGram}</td>
-                      <td className="py-1 text-right font-bold whitespace-nowrap">₹{it.itemTotal}</td>
+                      <td className="py-1 text-right whitespace-nowrap">₹{Number(it.metalRatePerGram || 0).toLocaleString('en-IN')}</td>
+                      <td className="py-1 text-right font-bold whitespace-nowrap">₹{Number(it.itemTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -606,37 +606,37 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
               <div className="space-y-1 text-[11px]">
                 <div className="flex justify-between">
                   <span>GROSS VALUE:</span>
-                  <span className="font-bold">₹{bill.grossBillAmount}</span>
+                  <span className="font-bold">₹{Number(bill.grossBillAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
 
                 {hasOldGold && (
                   <div className="flex justify-between text-slate-700">
                     <span>OLD GOLD ADJ:</span>
-                    <span className="font-bold">-₹{bill.oldGoldExchange.exchangeValue}</span>
+                    <span className="font-bold">-₹{Number(bill.oldGoldExchange.exchangeValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                   </div>
                 )}
 
                 {bill.discountAmount > 0 && (
                   <div className="flex justify-between text-slate-700">
                     <span>DISCOUNT:</span>
-                    <span className="font-bold">-₹{bill.discountAmount}</span>
+                    <span className="font-bold">-₹{Number(bill.discountAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                   </div>
                 )}
 
                 <div className="flex justify-between text-xs font-black border-t border-dashed border-slate-800 pt-1">
                   <span>FINAL TOTAL:</span>
-                  <span>₹{bill.finalBillAmount}</span>
+                  <span>₹{Number(bill.finalBillAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
 
                 <div className="flex justify-between">
                   <span>PAID AMOUNT:</span>
-                  <span className="font-bold">₹{bill.instantPaidAmount}</span>
+                  <span className="font-bold">₹{Number(bill.instantPaidAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
 
                 {isDue ? (
                   <div className="border border-dashed border-slate-900 p-1 rounded my-1 flex justify-between font-bold text-rose-800">
                     <span>DUE:</span>
-                    <span>₹{bill.remainingDueAmount}</span>
+                    <span>₹{Number(bill.remainingDueAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                   </div>
                 ) : (
                   <div className="text-center font-bold text-[10px] text-slate-800 py-0.5">
@@ -667,7 +667,7 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                   alt="UPI QR"
                   className="w-20 h-20 p-0.5 bg-white border border-slate-700"
                 />
-                <span className="text-[8px] font-bold mt-1 uppercase tracking-wider">Scan &amp; Pay via UPI: ₹{upiPayableAmount}</span>
+                <span className="text-[8px] font-bold mt-1 uppercase tracking-wider">Scan &amp; Pay via UPI: ₹{upiPayableAmount.toLocaleString('en-IN')}</span>
                 <span className="text-[8px] font-mono font-semibold text-slate-800">{upiId}</span>
                 <span className="text-[7px] text-slate-600">GPay • PhonePe • Paytm • BHIM</span>
               </div>
