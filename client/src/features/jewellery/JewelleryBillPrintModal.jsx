@@ -37,19 +37,50 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
     if (!element) return;
     try {
       setDownloading(true);
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
       const canvas = await html2canvas(element, {
-        scale: 2.5, // High resolution for crisp print
+        scale: 2.2,
         useCORS: true,
         logging: false,
         backgroundColor: '#FFFFFF',
-        windowWidth: 1024
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 1024,
+        onclone: (clonedDoc) => {
+          const root = clonedDoc.getElementById('jewellery-invoice-printable-root');
+          if (root) {
+            root.style.maxHeight = 'none';
+            root.style.overflow = 'visible';
+            root.style.padding = '0';
+            root.style.display = 'block';
+          }
+          const inv = clonedDoc.getElementById('computerized-jewellery-invoice');
+          if (inv) {
+            inv.style.width = '794px';
+            inv.style.maxWidth = '794px';
+            inv.style.minHeight = '1060px';
+            inv.style.margin = '0 auto';
+            inv.style.boxShadow = 'none';
+          }
+        }
       });
+
       const imgData = canvas.toDataURL('image/jpeg', 0.98);
       const pdf = new jsPDF('p', 'mm', 'a4');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-      
-      pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, Math.min(pdfHeight, 295));
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 5;
+      const maxW = pageWidth - margin * 2;
+      const maxH = pageHeight - margin * 2;
+      const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+      const renderW = canvas.width * ratio;
+      const renderH = canvas.height * ratio;
+      const offsetX = (pageWidth - renderW) / 2;
+
+      pdf.addImage(imgData, 'JPEG', offsetX, margin, renderW, renderH);
       pdf.save(`MAA_BISHALAXMI_JEWELLERY_${bill.billNumber || 'INVOICE'}.pdf`);
     } catch (err) {
       console.error('PDF generation error:', err);
@@ -106,8 +137,8 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
     window.open(targetUrl, '_blank');
   };
 
-  // Fill up to at least 13 rows so the printed bill fills the entire A4 page gracefully
-  const fillerRowCount = Math.max(0, 13 - items.length);
+  // Fill up to 10 rows so invoice + signatures + UPI QR fit gracefully inside 1 A4 page
+  const fillerRowCount = Math.max(0, 10 - items.length);
   const fillerRows = Array.from({ length: fillerRowCount });
 
   return (
@@ -274,8 +305,8 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
           {printFormat === 'COMPUTERIZED' && (
             <div
               id="computerized-jewellery-invoice"
-              className="w-full max-w-[720px] bg-white border border-[#8B5A2B] shadow-xl p-5 sm:p-7 text-slate-900 font-sans print:shadow-none print:border print:border-[#8B5A2B] print:p-2 print:max-w-none print:w-full relative flex flex-col justify-between"
-              style={{ minHeight: '980px' }}
+              className="w-full max-w-[740px] bg-white border border-[#8B5A2B] shadow-xl p-5 sm:p-6 text-slate-900 font-sans print:shadow-none print:border print:border-[#8B5A2B] print:p-2 print:max-w-none print:w-full relative flex flex-col justify-between"
+              style={{ minHeight: '940px' }}
             >
               <div className="flex-1 flex flex-col">
                 {/* TOP ARCH BANNER (Golden gradient curved arch from template) */}
@@ -283,7 +314,7 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                   <img
                     src="/assets/jewellery/header_arch.jpg"
                     alt="Decorative Header"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-fill"
                   />
                 </div>
 
@@ -328,17 +359,17 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
               <div className="mt-3 border border-[#8B5A2B] grid grid-cols-2 divide-x divide-[#8B5A2B] text-xs">
                 {/* Left: Customer Info */}
                 <div className="divide-y divide-[#8B5A2B]">
-                  <div className="px-3 py-1.5 flex items-center gap-2">
+                  <div className="px-3 py-2 flex items-baseline gap-2">
                     <span className="font-semibold text-slate-700 w-24 flex-shrink-0">Name:</span>
-                    <span className="font-bold text-slate-900 truncate">{bill.customerName || '—'}</span>
+                    <span className="font-bold text-slate-900 leading-relaxed break-words min-w-0 flex-1">{bill.customerName || '—'}</span>
                   </div>
-                  <div className="px-3 py-1.5 flex items-center gap-2">
+                  <div className="px-3 py-2 flex items-baseline gap-2">
                     <span className="font-semibold text-slate-700 w-24 flex-shrink-0">Address:</span>
-                    <span className="text-slate-900 truncate">{bill.village || '—'}</span>
+                    <span className="text-slate-900 leading-relaxed break-words min-w-0 flex-1">{bill.village || '—'}</span>
                   </div>
-                  <div className="px-3 py-1.5 flex items-center gap-2">
+                  <div className="px-3 py-2 flex items-baseline gap-2">
                     <span className="font-semibold text-slate-700 w-24 flex-shrink-0">Phone Number:</span>
-                    <span className="font-mono text-slate-900">{bill.customerMobile || '—'}</span>
+                    <span className="font-mono text-slate-900 leading-relaxed">{bill.customerMobile || '—'}</span>
                   </div>
                 </div>
 
@@ -394,7 +425,7 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                       <tr
                         key={'item-' + idx}
                         style={{ borderBottom: '1px dotted #94a3b8' }}
-                        className="h-8 hover:bg-amber-50/20"
+                        className="h-7 hover:bg-amber-50/20"
                       >
                         <td className="text-center font-mono text-slate-700 border-r border-[#8B5A2B]">
                           {idx + 1}
@@ -428,7 +459,7 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                       <tr
                         key={'filler-' + fIdx}
                         style={{ borderBottom: '1px dotted #cbd5e1' }}
-                        className="h-8"
+                        className="h-7"
                       >
                         <td className="border-r border-[#8B5A2B]">&nbsp;</td>
                         <td className="border-r border-[#8B5A2B]">&nbsp;</td>
@@ -506,27 +537,30 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
               </div>
 
               {/* FOOTER SIGNATURES & DYNAMIC UPI QR */}
-              <div className="flex justify-between items-end pt-8 px-6 pb-2">
-                <div className="w-44 text-center">
-                  <div className="border-t border-slate-900 mb-1.5"></div>
-                  <span className="text-xs font-semibold text-slate-800">Customer Signature</span>
+              <div className="grid grid-cols-3 items-end gap-4 pt-10 pb-3 px-4 mt-2">
+                <div className="text-center px-2">
+                  <div className="border-t-2 border-slate-900 pt-1.5">
+                    <span className="text-xs font-bold text-slate-900 block">Customer Signature</span>
+                  </div>
                 </div>
 
                 {/* Dynamic UPI Scan & Pay QR Code */}
-                <div className="flex flex-col items-center justify-center text-center -mb-1">
+                <div className="flex flex-col items-center justify-center text-center">
                   <img
                     src={upiQrUrl}
+                    crossOrigin="anonymous"
                     alt="Scan & Pay via UPI"
                     className="w-16 h-16 border border-slate-300 p-0.5 rounded bg-white shadow-2xs"
                   />
-                  <span className="text-[8px] font-bold text-slate-700 mt-0.5 uppercase tracking-wider">Scan &amp; Pay via UPI</span>
-                  <span className="text-[8px] font-mono text-slate-600">{upiId}</span>
-                  <span className="text-[9px] font-mono font-black text-slate-900">₹{upiPayableAmount.toLocaleString('en-IN')}</span>
+                  <span className="text-[8px] font-bold text-slate-700 mt-1 uppercase tracking-wider leading-tight">Scan &amp; Pay via UPI</span>
+                  <span className="text-[8px] font-mono text-slate-600 leading-tight">{upiId}</span>
+                  <span className="text-[9px] font-mono font-black text-slate-900 leading-tight">₹{upiPayableAmount.toLocaleString('en-IN')}</span>
                 </div>
 
-                <div className="w-44 text-center">
-                  <div className="border-t border-slate-900 mb-1.5"></div>
-                  <span className="text-xs font-semibold text-slate-800">Authorize Signature</span>
+                <div className="text-center px-2">
+                  <div className="border-t-2 border-slate-900 pt-1.5">
+                    <span className="text-xs font-bold text-slate-900 block">Authorized Signature</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -561,9 +595,9 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                   <span>DATE:</span>
                   <span>{formattedDate} {formattedTime}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>CUSTOMER:</span>
-                  <span className="font-bold truncate max-w-[170px]">{bill.customerName || 'Walk-in'}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="shrink-0">CUSTOMER:</span>
+                  <span className="font-bold text-right leading-snug break-words">{bill.customerName || 'Walk-in'}</span>
                 </div>
                 {bill.customerMobile && (
                   <div className="flex justify-between">

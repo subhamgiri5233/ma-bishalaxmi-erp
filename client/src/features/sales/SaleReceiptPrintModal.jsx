@@ -242,9 +242,9 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                     <span className="font-bold font-mono">{customerCode}</span>
                   </div>
                 )}
-                <div className="flex justify-between">
-                  <span>CUST NAME:</span>
-                  <span className="font-bold truncate max-w-[170px]">{sale.customerName}</span>
+                <div className="flex justify-between gap-2">
+                  <span className="shrink-0">CUST NAME:</span>
+                  <span className="font-bold text-right leading-snug break-words">{sale.customerName}</span>
                 </div>
                 {sale.customerMobile && (
                   <div className="flex justify-between">
