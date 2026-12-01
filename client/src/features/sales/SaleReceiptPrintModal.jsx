@@ -62,8 +62,9 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
     (typeof sale.customerId === 'object' ? sale.customerId?.customerId : null) ||
     '';
 
+  const upiId = '8927797623@slc';
   const upiPayable = Math.round(isDueSale ? Number(sale.dueAmount) : Number(sale.totalAmount || 0));
-  const upiIntent = `upi://pay?pa=8927797623@ybl&pn=Ma%20Bishalaxmi%20Enterprise&am=${upiPayable}&tn=Invoice%20${sale.invoiceNumber}&cu=INR`;
+  const upiIntent = `upi://pay?pa=${upiId}&pn=Ma%20Bishalaxmi%20Enterprise&am=${upiPayable}&tn=Invoice%20${sale.invoiceNumber}&cu=INR`;
   const upiQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(upiIntent)}`;
 
   const handleShareWhatsApp = () => {
@@ -380,6 +381,7 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                   className="w-20 h-20 p-0.5 bg-white border border-slate-700"
                 />
                 <span className="text-[8px] font-bold mt-1 uppercase tracking-wider">Scan &amp; Pay via UPI: ₹{upiPayable}</span>
+                <span className="text-[8px] font-mono font-semibold text-slate-800">{upiId}</span>
                 <span className="text-[7px] text-slate-600">GPay • PhonePe • Paytm • BHIM</span>
               </div>
 
@@ -570,6 +572,7 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                     className="w-16 h-16 border border-slate-200 p-0.5 rounded bg-white shadow-2xs"
                   />
                   <span className="text-[8px] font-bold text-slate-600 mt-0.5 uppercase tracking-wider">UPI Instant Pay</span>
+                  <span className="text-[8px] font-mono text-slate-600">{upiId}</span>
                   <span className="text-[9px] font-mono font-black text-slate-900">₹{upiPayable.toLocaleString('en-IN')}</span>
                 </div>
 

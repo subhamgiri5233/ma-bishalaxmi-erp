@@ -76,8 +76,9 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
   const hasOldGold = bill.oldGoldExchange && bill.oldGoldExchange.hasExchange;
 
   // Calculate UPI Intent QR URL
+  const upiId = '8927797623@slc';
   const upiPayableAmount = Math.round(isDue ? Number(bill.remainingDueAmount) : Number(bill.finalBillAmount || 0));
-  const upiIntent = `upi://pay?pa=8927797623@ybl&pn=Maa%20Bishalaxmi%20Jewellery&am=${upiPayableAmount}&tn=Bill%20${bill.billNumber}&cu=INR`;
+  const upiIntent = `upi://pay?pa=${upiId}&pn=Maa%20Bishalaxmi%20Jewellery&am=${upiPayableAmount}&tn=Bill%20${bill.billNumber}&cu=INR`;
   const upiQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(upiIntent)}`;
 
   const handleShareWhatsApp = () => {
@@ -519,6 +520,7 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                     className="w-16 h-16 border border-slate-300 p-0.5 rounded bg-white shadow-2xs"
                   />
                   <span className="text-[8px] font-bold text-slate-700 mt-0.5 uppercase tracking-wider">Scan &amp; Pay via UPI</span>
+                  <span className="text-[8px] font-mono text-slate-600">{upiId}</span>
                   <span className="text-[9px] font-mono font-black text-slate-900">₹{upiPayableAmount.toLocaleString('en-IN')}</span>
                 </div>
 
@@ -666,6 +668,7 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                   className="w-20 h-20 p-0.5 bg-white border border-slate-700"
                 />
                 <span className="text-[8px] font-bold mt-1 uppercase tracking-wider">Scan &amp; Pay via UPI: ₹{upiPayableAmount}</span>
+                <span className="text-[8px] font-mono font-semibold text-slate-800">{upiId}</span>
                 <span className="text-[7px] text-slate-600">GPay • PhonePe • Paytm • BHIM</span>
               </div>
 
