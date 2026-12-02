@@ -6,6 +6,7 @@ const Party = require('../models/Party');
 const AuditLog = require('../models/AuditLog');
 const { generateCustomerId } = require('../services/inventoryService');
 const { ensureCustomerModuleSeparation } = require('./customerController');
+const { parseTransactionDate } = require('../utils/dateUtils');
 
 /**
  * Helper to generate sequential Jewellery Bill Number: JWL-YYYYMM-XXXX
@@ -391,7 +392,7 @@ const createBill = async (req, res, next) => {
 
     const newBill = await JewelleryBill.create({
       billNumber,
-      billDate: billDate ? new Date(billDate) : new Date(),
+      billDate: parseTransactionDate(billDate),
       billType,
       customerId: customer?._id || null,
       partyId: finalPartyId,
@@ -1132,7 +1133,7 @@ const updateBill = async (req, res, next) => {
       instantPaidAmount
     });
 
-    bill.billDate = billDate ? new Date(billDate) : bill.billDate;
+    bill.billDate = billDate ? parseTransactionDate(billDate) : bill.billDate;
     bill.billType = billType;
     bill.customerId = customer?._id || null;
     bill.partyId = finalPartyId;

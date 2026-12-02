@@ -15,6 +15,7 @@ import html2canvas from 'html2canvas';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/common/Button';
 import { numberToWordsClean } from '../../utils/numberToWords';
+import { formatBillDateTime } from '../../utils/dateFormat';
 
 const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = null }) => {
   const { i18n } = useTranslation();
@@ -101,17 +102,7 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
     }
   };
 
-  const saleDateObj = new Date(sale.salesDate || sale.createdAt || Date.now());
-  const formattedDate = saleDateObj.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  });
-  const formattedTime = saleDateObj.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
-  });
+  const { formattedDate, formattedTime } = formatBillDateTime(sale.salesDate, sale.createdAt);
 
   const items = sale.items && sale.items.length > 0 ? sale.items : [
     {

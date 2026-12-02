@@ -7,6 +7,7 @@ const StockMovement = require('../models/StockMovement');
 const StockAdjustment = require('../models/StockAdjustment');
 const { MOVEMENT_TYPES } = require('../constants/movementTypes');
 const { logAudit } = require('./auditService');
+const { parseTransactionDate } = require('../utils/dateUtils');
 
 // Helper to generate readable sequential voucher numbers
 const generateVoucherNumber = async (prefix, Model) => {
@@ -139,7 +140,7 @@ const recordPurchase = async ({
 
   const purchase = await Purchase.create({
     purchaseNumber,
-    purchaseDate: purchaseDate ? new Date(purchaseDate) : new Date(),
+    purchaseDate: parseTransactionDate(purchaseDate),
     categoryId: category._id,
     categoryName: category.name,
     quantity: qty,
@@ -378,9 +379,10 @@ const recordSale = async ({
     resolvedCustomer.outstandingBalance = Number(
       ((resolvedCustomer.outstandingBalance || 0) + resolvedDue).toFixed(2)
     );
-    resolvedCustomer.lastTransactionDate = salesDate ? new Date(salesDate) : new Date();
+    const parsedSalesDate = parseTransactionDate(salesDate);
+    resolvedCustomer.lastTransactionDate = parsedSalesDate;
     if (resolvedPaid > 0) {
-      resolvedCustomer.lastPaymentDate = salesDate ? new Date(salesDate) : new Date();
+      resolvedCustomer.lastPaymentDate = parsedSalesDate;
     }
     await resolvedCustomer.save();
   }
@@ -389,7 +391,7 @@ const recordSale = async ({
   const invoiceNumber = await generateVoucherNumber('INV', Sale);
   const sale = await Sale.create({
     invoiceNumber,
-    salesDate: salesDate ? new Date(salesDate) : new Date(),
+    salesDate: parseTransactionDate(salesDate),
     customerId: resolvedCustomer ? resolvedCustomer._id : null,
     customerCode: resolvedCustomer ? resolvedCustomer.customerId : '',
     customerName: resolvedCustomer ? resolvedCustomer.name : (targetCustName || 'Walk-in Customer'),
@@ -886,7 +888,7 @@ const updatePurchase = async ({
 
   purchase.categoryId = targetCat._id;
   purchase.categoryName = targetCat.name;
-  purchase.purchaseDate = purchaseDate ? new Date(purchaseDate) : purchase.purchaseDate;
+  purchase.purchaseDate = purchaseDate ? parseTransactionDate(purchaseDate) : purchase.purchaseDate;
   purchase.quantity = qty;
   purchase.unit = txUnit;
   purchase.baseQuantity = baseQuantity;
@@ -1217,15 +1219,16 @@ const updateSale = async ({
   }
 
   if (resolvedCustomer) {
+    const parsedEditDate = parseTransactionDate(salesDate);
     await adjustCustomerKhata(resolvedCustomer._id, {
       salesDelta: totalAmount,
       paidDelta: resolvedPaid,
       dueDelta: resolvedDue,
-      transactionDate: salesDate || sale.salesDate
+      transactionDate: parsedEditDate
     });
   }
 
-  sale.salesDate = salesDate ? new Date(salesDate) : sale.salesDate;
+  sale.salesDate = salesDate ? parseTransactionDate(salesDate) : sale.salesDate;
   sale.customerId = resolvedCustomer ? resolvedCustomer._id : null;
   sale.customerCode = resolvedCustomer ? resolvedCustomer.customerId : '';
   sale.customerName = resolvedCustomer ? resolvedCustomer.name : (targetCustName || 'Walk-in Customer');

@@ -18,6 +18,7 @@ import html2canvas from 'html2canvas';
 import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/common/Button';
 import { numberToWordsClean } from '../../utils/numberToWords';
+import { formatBillDateTime } from '../../utils/dateFormat';
 
 const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
   const { i18n } = useTranslation();
@@ -105,16 +106,8 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
     }
   };
 
-  const billDateObj = new Date(bill.billDate || bill.createdAt || Date.now());
-  const formattedDate = billDateObj.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric'
-  });
-  const formattedTime = billDateObj.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
+  const { formattedDate, formattedTime } = formatBillDateTime(bill.billDate, bill.createdAt, {
+    numericMonth: true
   });
 
   const items = bill.items || [];

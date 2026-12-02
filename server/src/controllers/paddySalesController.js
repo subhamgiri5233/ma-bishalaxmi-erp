@@ -5,6 +5,7 @@ const PaddyStockMovement = require('../models/PaddyStockMovement');
 const Party = require('../models/Party');
 const { generateVoucherNumber } = require('../services/inventoryService');
 const { logAudit } = require('../services/auditService');
+const { parseTransactionDate } = require('../utils/dateUtils');
 
 // Helper to generate sequential Buyer ID (e.g. BUY-1001)
 const generateBuyerId = async () => {
@@ -409,7 +410,7 @@ const recordPaddySale = async (req, res, next) => {
     // Create Paddy Sale Record
     const sale = await PaddySale.create({
       saleNumber,
-      saleDate: saleDate ? new Date(saleDate) : new Date(),
+      saleDate: parseTransactionDate(saleDate),
       buyerId: buyer._id,
       buyerName: buyer.name,
       businessName: buyer.businessName,

@@ -15,6 +15,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import Button from '../../components/common/Button';
+import { formatBillDateTime } from '../../utils/dateFormat';
 
 const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
   const { i18n } = useTranslation();
@@ -134,17 +135,7 @@ const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
     window.print();
   };
 
-  const purchaseDateObj = new Date(purchase.purchaseDate || purchase.createdAt || Date.now());
-  const formattedDate = purchaseDateObj.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  });
-  const formattedTime = purchaseDateObj.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true
-  });
+  const { formattedDate, formattedTime } = formatBillDateTime(purchase.purchaseDate, purchase.createdAt);
 
   // Support item array or single category
   const items = purchase.items && purchase.items.length > 0 ? purchase.items : [
