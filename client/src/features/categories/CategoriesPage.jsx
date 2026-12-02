@@ -54,6 +54,8 @@ const CategoriesPage = () => {
   const [formData, setFormData] = useState({
     name: '',
     unit: 'Bag',
+    secondaryUnit: '',
+    conversionFactor: 1,
     minimumStockAlert: 10,
     description: ''
   });
@@ -84,6 +86,8 @@ const CategoriesPage = () => {
     setFormData({
       name: '',
       unit: 'Bag',
+      secondaryUnit: '',
+      conversionFactor: 1,
       minimumStockAlert: 10,
       description: ''
     });
@@ -96,6 +100,8 @@ const CategoriesPage = () => {
     setFormData({
       name: cat.name,
       unit: cat.unit || 'Bag',
+      secondaryUnit: cat.secondaryUnit || '',
+      conversionFactor: cat.conversionFactor || 1,
       minimumStockAlert: cat.minimumStockAlert ?? 10,
       description: cat.description || ''
     });
@@ -118,7 +124,9 @@ const CategoriesPage = () => {
         name: trimmedName,
         unit: formData.unit || 'Bag',
         minimumStockAlert: Number(formData.minimumStockAlert) || 0,
-        description: formData.description?.trim() || ''
+        description: formData.description?.trim() || '',
+        secondaryUnit: formData.secondaryUnit || '',
+        conversionFactor: formData.secondaryUnit ? Number(formData.conversionFactor) || 1 : 1
       });
       setIsAddModalOpen(false);
       fetchCategories();
@@ -144,6 +152,8 @@ const CategoriesPage = () => {
       await categoryService.updateCategory(selectedCategory._id, {
         name: trimmedName,
         unit: formData.unit || 'Bag',
+        secondaryUnit: formData.secondaryUnit || '',
+        conversionFactor: formData.secondaryUnit ? Number(formData.conversionFactor) || 1 : 1,
         minimumStockAlert: Number(formData.minimumStockAlert) || 0,
         description: formData.description?.trim() || ''
       });
@@ -278,6 +288,11 @@ const CategoriesPage = () => {
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
                           {cat.unit}
                         </span>
+                        {cat.secondaryUnit && cat.secondaryUnit !== cat.unit && (
+                          <div className="text-[11px] text-slate-500 mt-0.5 font-medium">
+                            1 {cat.secondaryUnit} = {cat.conversionFactor || 1} {cat.unit}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <span
@@ -382,6 +397,46 @@ const CategoriesPage = () => {
               onChange={(e) => setFormData({ ...formData, minimumStockAlert: Number(e.target.value) })}
             />
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {i18n.language === 'bn' ? 'বিকল্প ইউনিট (ঐচ্ছিক, যেমন CFT/Bag)' : 'Alternate Unit (Optional, e.g. CFT/Bag)'}
+              </label>
+              <select
+                value={formData.secondaryUnit}
+                onChange={(e) => {
+                  const sec = e.target.value;
+                  setFormData({
+                    ...formData,
+                    secondaryUnit: sec,
+                    conversionFactor: sec ? formData.conversionFactor || 1 : 1
+                  });
+                }}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                <option value="">{i18n.language === 'bn' ? 'কোনটিই নয়' : 'None (Single Unit)'}</option>
+                {UNIT_OPTIONS.filter((u) => u !== formData.unit).map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {formData.secondaryUnit && (
+              <Input
+                type="number"
+                step="any"
+                min="0.001"
+                label={
+                  i18n.language === 'bn'
+                    ? `১ ${formData.secondaryUnit} = কত ${formData.unit}?`
+                    : `1 ${formData.secondaryUnit} = ? ${formData.unit}`
+                }
+                value={formData.conversionFactor}
+                onChange={(e) => setFormData({ ...formData, conversionFactor: e.target.value })}
+              />
+            )}
+          </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               {i18n.language === 'bn' ? 'বিবরণ (ঐচ্ছিক)' : 'Description (Optional)'}
@@ -447,6 +502,46 @@ const CategoriesPage = () => {
               value={formData.minimumStockAlert}
               onChange={(e) => setFormData({ ...formData, minimumStockAlert: Number(e.target.value) })}
             />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {i18n.language === 'bn' ? 'বিকল্প ইউনিট (ঐচ্ছিক, যেমন CFT/Bag)' : 'Alternate Unit (Optional, e.g. CFT/Bag)'}
+              </label>
+              <select
+                value={formData.secondaryUnit}
+                onChange={(e) => {
+                  const sec = e.target.value;
+                  setFormData({
+                    ...formData,
+                    secondaryUnit: sec,
+                    conversionFactor: sec ? formData.conversionFactor || 1 : 1
+                  });
+                }}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                <option value="">{i18n.language === 'bn' ? 'কোনটিই নয়' : 'None (Single Unit)'}</option>
+                {UNIT_OPTIONS.filter((u) => u !== formData.unit).map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {formData.secondaryUnit && (
+              <Input
+                type="number"
+                step="any"
+                min="0.001"
+                label={
+                  i18n.language === 'bn'
+                    ? `১ ${formData.secondaryUnit} = কত ${formData.unit}?`
+                    : `1 ${formData.secondaryUnit} = ? ${formData.unit}`
+                }
+                value={formData.conversionFactor}
+                onChange={(e) => setFormData({ ...formData, conversionFactor: e.target.value })}
+              />
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">

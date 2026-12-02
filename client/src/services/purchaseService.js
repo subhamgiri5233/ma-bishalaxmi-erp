@@ -13,6 +13,14 @@ export const purchaseService = {
     return api.get(`/purchases/${id}`);
   },
 
+  updatePurchase: async (id, purchaseData) => {
+    return api.put(`/purchases/${id}`, purchaseData);
+  },
+
+  deletePurchase: async (id, force = false) => {
+    return api.delete(`/purchases/${id}${force ? '?force=true' : ''}`);
+  },
+
   cancelPurchase: async (id, reason) => {
     return api.post(`/purchases/${id}/cancel`, { reason });
   }

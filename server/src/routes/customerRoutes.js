@@ -4,6 +4,7 @@ const {
   getCustomerById,
   createCustomer,
   updateCustomer,
+  deleteCustomer,
   getCustomerProfile360
 } = require('../controllers/customerController');
 const { authenticateToken } = require('../middleware/auth');
@@ -18,7 +19,8 @@ router.route('/')
 
 router.route('/:id')
   .get(getCustomerById)
-  .put(updateCustomer);
+  .put(updateCustomer)
+  .delete(deleteCustomer);
 
 router.get('/:id/profile-360', getCustomerProfile360);
 

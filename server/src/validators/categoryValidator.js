@@ -27,6 +27,8 @@ const createCategorySchema = z.object({
       .max(50)
       .optional(),
     unit: unitsEnum.default('Bag'),
+    secondaryUnit: z.union([unitsEnum, z.literal('')]).optional().default(''),
+    conversionFactor: z.coerce.number().positive('Conversion factor must be greater than zero').optional().default(1),
     minimumStockAlert: z.coerce.number().min(0, 'Minimum stock alert cannot be negative').default(10),
     description: z.string().trim().optional().default('')
   })
@@ -36,6 +38,8 @@ const updateCategorySchema = z.object({
   body: z.object({
     name: z.string().trim().min(2).max(100).optional(),
     unit: unitsEnum.optional(),
+    secondaryUnit: z.union([unitsEnum, z.literal('')]).optional(),
+    conversionFactor: z.coerce.number().positive('Conversion factor must be greater than zero').optional(),
     minimumStockAlert: z.coerce.number().min(0).optional(),
     description: z.string().trim().optional(),
     status: z.enum(['ACTIVE', 'INACTIVE']).optional()

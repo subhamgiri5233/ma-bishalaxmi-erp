@@ -18,6 +18,8 @@ router.get('/dashboard', jewelleryController.getJewelleryDashboard);
 router.get('/bills', jewelleryController.getBills);
 router.post('/bills', jewelleryController.createBill);
 router.get('/bills/:id', jewelleryController.getBillById);
+router.put('/bills/:id', jewelleryController.updateBill);
+router.delete('/bills/:id', jewelleryController.deleteBill);
 router.post('/bills/:id/pay-due', jewelleryController.payBillDue);
 
 // Jewellery Customers (strictly isolated)

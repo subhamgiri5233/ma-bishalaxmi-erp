@@ -34,6 +34,14 @@ const purchaseSchema = new mongoose.Schema(
       required: [true, 'Unit of measurement is required'],
       trim: true
     },
+    baseQuantity: {
+      type: Number,
+      min: [0.001, 'Base quantity must be greater than zero']
+    },
+    baseUnit: {
+      type: String,
+      trim: true
+    },
     totalAmount: {
       type: Number,
       required: [true, 'Total purchase amount is required'],

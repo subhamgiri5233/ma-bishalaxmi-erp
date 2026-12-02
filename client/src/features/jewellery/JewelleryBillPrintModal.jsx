@@ -467,7 +467,7 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
 
                 {/* MAIN ITEMS TABLE WITH WATERMARK BACKGROUND */}
                 <div className="inv-items-wrap">
-                  {/* Centered Subtle Watermark of Gold Bangles */}
+                  {/* Centered Watermark of Gold Bangles */}
                   <div
                     style={{
                       position: 'absolute',
@@ -481,21 +481,29 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                     }}
                   >
                     <img
-                      src="/assets/jewellery/bangles_watermark.png"
+                      src="/assets/jewellery/bangles_bill_bg.jpg"
                       alt=""
-                      style={{ width: '300px', maxWidth: '80%', objectFit: 'contain' }}
+                      style={{
+                        width: '390px',
+                        maxWidth: '88%',
+                        maxHeight: '92%',
+                        objectFit: 'contain',
+                        mixBlendMode: 'multiply',
+                        filter: 'saturate(1.15) contrast(1.08)'
+                      }}
                     />
                   </div>
 
                   <table className="inv-items-table">
                     <thead>
                       <tr>
-                        <th style={{ width: '48px', textAlign: 'center' }}>Sl. No.</th>
+                        <th style={{ width: '44px', textAlign: 'center' }}>Sl. No.</th>
                         <th style={{ textAlign: 'center' }}>Description</th>
-                        <th style={{ width: '52px', textAlign: 'center' }}>Qty.</th>
-                        <th style={{ width: '80px', textAlign: 'center' }}>Weight</th>
-                        <th style={{ width: '88px', textAlign: 'center' }}>Rate</th>
-                        <th style={{ width: '108px', textAlign: 'center' }}>Amount</th>
+                        <th style={{ width: '44px', textAlign: 'center' }}>Qty.</th>
+                        <th style={{ width: '74px', textAlign: 'center' }}>Weight</th>
+                        <th style={{ width: '80px', textAlign: 'center' }}>Rate</th>
+                        <th style={{ width: '82px', textAlign: 'center' }}>Making</th>
+                        <th style={{ width: '102px', textAlign: 'center' }}>Amount</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -526,6 +534,9 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                           <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#1e293b' }}>
                             ₹{Number(it.metalRatePerGram).toLocaleString('en-IN')}
                           </td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#1e293b' }}>
+                            ₹{Number(it.makingChargeAmount || 0).toLocaleString('en-IN')}
+                          </td>
                           <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>
                             ₹{Number(it.itemTotal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                           </td>
@@ -544,14 +555,28 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                           <td>&nbsp;</td>
                           <td>&nbsp;</td>
                           <td>&nbsp;</td>
+                          <td>&nbsp;</td>
                         </tr>
                       ))}
 
                       {/* Total Row */}
                       <tr style={{ borderTop: '1px solid #8B5A2B', backgroundColor: '#FAF6EE' }}>
-                        <td colSpan={4}></td>
-                        <td style={{ textAlign: 'center', fontWeight: 700, color: '#0f172a', fontSize: '13px', padding: '7px 8px' }}>
+                        <td colSpan={4} style={{ fontSize: '10.5px', color: '#475569', padding: '7px 10px' }}>
+                          <span style={{ fontWeight: 600 }}>Metal:</span> ₹{Number(bill.totalMetalValue || 0).toLocaleString('en-IN')}
+                          {' • '}
+                          <span style={{ fontWeight: 600 }}>Making:</span> ₹{Number(bill.totalMakingCharges || 0).toLocaleString('en-IN')}
+                          {Number(bill.totalTaxAmount || 0) > 0 && (
+                            <>
+                              {' • '}
+                              <span style={{ fontWeight: 600 }}>GST:</span> ₹{Number(bill.totalTaxAmount).toLocaleString('en-IN')}
+                            </>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: '#0f172a', fontSize: '12px', padding: '7px 8px' }}>
                           Total
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: '#7A3E14', fontSize: '11.5px', fontFamily: 'monospace', padding: '7px 8px' }}>
+                          ₹{Number(bill.totalMakingCharges || 0).toLocaleString('en-IN')}
                         </td>
                         <td style={{ textAlign: 'right', fontWeight: 700, color: '#0f172a', fontSize: '13px', fontFamily: 'monospace', padding: '7px 10px' }}>
                           ₹{Number(bill.finalBillAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -745,6 +770,9 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                         <div className="text-[8px] text-slate-600 font-normal">
                           {it.purity} {it.hallmarkHUID ? `[${it.hallmarkHUID}]` : ''}
                         </div>
+                        <div className="text-[8px] text-slate-700 font-semibold">
+                          Making: ₹{Number(it.makingChargeAmount || 0).toLocaleString('en-IN')}
+                        </div>
                       </td>
                       <td className="py-1 text-right whitespace-nowrap">{Number(it.netWeight).toFixed(3)}g</td>
                       <td className="py-1 text-right whitespace-nowrap">₹{Number(it.metalRatePerGram || 0).toLocaleString('en-IN')}</td>
@@ -758,6 +786,14 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
 
               {/* Totals */}
               <div className="space-y-1 text-[11px]">
+                <div className="flex justify-between text-slate-700">
+                  <span>METAL VALUE:</span>
+                  <span>₹{Number(bill.totalMetalValue || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
+                <div className="flex justify-between text-slate-700">
+                  <span>MAKING CHARGE:</span>
+                  <span>₹{Number(bill.totalMakingCharges || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                </div>
                 <div className="flex justify-between">
                   <span>GROSS VALUE:</span>
                   <span className="font-bold">₹{Number(bill.grossBillAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>

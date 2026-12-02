@@ -28,6 +28,14 @@ export const jewelleryService = {
     return api.post('/jewellery/bills', billData);
   },
 
+  updateBill: async (id, billData) => {
+    return api.put(`/jewellery/bills/${id}`, billData);
+  },
+
+  deleteBill: async (id) => {
+    return api.delete(`/jewellery/bills/${id}`);
+  },
+
   payBillDue: async (id, paymentData) => {
     return api.post(`/jewellery/bills/${id}/pay-due`, paymentData);
   },

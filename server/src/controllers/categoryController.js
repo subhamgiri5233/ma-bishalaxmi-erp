@@ -68,7 +68,7 @@ const getCategoryById = async (req, res, next) => {
 
 const createCategory = async (req, res, next) => {
   try {
-    const { name, code, unit, minimumStockAlert, description } = req.body;
+    const { name, code, unit, secondaryUnit = '', conversionFactor = 1, minimumStockAlert, description } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({
@@ -117,10 +117,16 @@ const createCategory = async (req, res, next) => {
       }
     }
 
+    const primaryUnit = unit || 'Bag';
+    const altUnit = secondaryUnit && secondaryUnit !== primaryUnit ? secondaryUnit : '';
+    const factor = Number(conversionFactor) > 0 ? Number(conversionFactor) : 1;
+
     const category = await Category.create({
       name: trimmedName,
       code: formattedCode,
-      unit: unit || 'Bag',
+      unit: primaryUnit,
+      secondaryUnit: altUnit,
+      conversionFactor: altUnit ? factor : 1,
       minimumStockAlert: minimumStockAlert !== undefined ? Number(minimumStockAlert) : 10,
       description: description || '',
       status: 'ACTIVE'
@@ -156,7 +162,7 @@ const createCategory = async (req, res, next) => {
 
 const updateCategory = async (req, res, next) => {
   try {
-    const { name, description, status, unit, minimumStockAlert } = req.body;
+    const { name, description, status, unit, secondaryUnit, conversionFactor, minimumStockAlert } = req.body;
     const category = await Category.findById(req.params.id);
 
     if (!category) {
@@ -185,6 +191,15 @@ const updateCategory = async (req, res, next) => {
     if (description !== undefined) category.description = description;
     if (status) category.status = status;
     if (unit) category.unit = unit;
+    if (secondaryUnit !== undefined) {
+      category.secondaryUnit = secondaryUnit && secondaryUnit !== category.unit ? secondaryUnit : '';
+    }
+    if (conversionFactor !== undefined && Number(conversionFactor) > 0) {
+      category.conversionFactor = Number(conversionFactor);
+    }
+    if (!category.secondaryUnit) {
+      category.conversionFactor = 1;
+    }
     if (minimumStockAlert !== undefined) category.minimumStockAlert = Number(minimumStockAlert);
 
     await category.save();

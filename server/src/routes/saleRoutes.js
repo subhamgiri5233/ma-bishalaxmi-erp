@@ -18,6 +18,17 @@ router.post(
   saleController.createSale
 );
 router.get('/:id', saleController.getSaleById);
+router.put(
+  '/:id',
+  hasPermission('canRecordSales'),
+  validate(createSaleSchema),
+  saleController.updateSale
+);
+router.delete(
+  '/:id',
+  hasPermission('canRecordSales'),
+  saleController.deleteSale
+);
 router.post(
   '/:id/cancel',
   requireAdmin,

@@ -192,9 +192,9 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
             <Menu className="w-5 h-5" />
           </button>
 
-          {/* Website Emblem Logo (shown on mobile or when desktop sidebar is collapsed) */}
+          {/* Website Emblem Logo (shown on Desktop when sidebar is collapsed) */}
           <div
-            className={`items-center gap-2 shrink-0 ${desktopSidebarOpen ? 'hidden' : 'flex'}`}
+            className={`items-center gap-2 shrink-0 hidden ${desktopSidebarOpen ? '' : 'md:flex'}`}
             title="Ma Bishalaxmi"
           >
             <img

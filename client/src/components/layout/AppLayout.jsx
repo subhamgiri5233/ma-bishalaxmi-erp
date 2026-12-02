@@ -30,7 +30,7 @@ const AppLayout = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50">
+    <div className="min-h-screen flex bg-slate-50 overflow-x-clip">
       {/* Desktop Sidebar (Collapsible) */}
       {desktopSidebarOpen && (
         <div className="hidden md:block shrink-0 sticky top-0 h-screen">

@@ -1,5 +1,10 @@
 const Sale = require('../models/Sale');
-const { recordSale, cancelSale } = require('../services/inventoryService');
+const {
+  recordSale,
+  updateSale,
+  deleteSale,
+  cancelSale
+} = require('../services/inventoryService');
 
 const getSales = async (req, res, next) => {
   try {
@@ -163,9 +168,50 @@ const cancelSaleHandler = async (req, res, next) => {
   }
 };
 
+const updateSaleHandler = async (req, res, next) => {
+  try {
+    const sale = await updateSale({
+      saleId: req.params.id,
+      ...req.body,
+      user: req.user,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent']
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Sale updated, stock and customer balance adjusted successfully.',
+      data: { sale }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deleteSaleHandler = async (req, res, next) => {
+  try {
+    const result = await deleteSale({
+      saleId: req.params.id,
+      user: req.user,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent']
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Sale deleted and stock/customer balance restored.',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getSales,
   createSale: createSaleHandler,
   getSaleById,
+  updateSale: updateSaleHandler,
+  deleteSale: deleteSaleHandler,
   cancelSale: cancelSaleHandler
 };

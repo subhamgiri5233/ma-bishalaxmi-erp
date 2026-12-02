@@ -17,6 +17,10 @@ export const customerService = {
     return api.put(`/customers/${id}`, customerData);
   },
 
+  deleteCustomer: async (id, force = false) => {
+    return api.delete(`/customers/${id}${force ? '?force=true' : ''}`);
+  },
+
   getCustomerProfile360: async (id) => {
     return api.get(`/customers/${id}/profile-360`);
   }

@@ -26,6 +26,11 @@ const jewelleryBillItemSchema = new mongoose.Schema({
     uppercase: true,
     default: ''
   },
+  quantity: {
+    type: Number,
+    default: 1,
+    min: 1
+  },
   grossWeight: {
     type: Number,
     required: true,

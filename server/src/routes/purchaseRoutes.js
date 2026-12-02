@@ -18,6 +18,17 @@ router.post(
   purchaseController.createPurchase
 );
 router.get('/:id', purchaseController.getPurchaseById);
+router.put(
+  '/:id',
+  hasPermission('canRecordPurchases'),
+  validate(createPurchaseSchema),
+  purchaseController.updatePurchase
+);
+router.delete(
+  '/:id',
+  hasPermission('canRecordPurchases'),
+  purchaseController.deletePurchase
+);
 router.post(
   '/:id/cancel',
   requireAdmin,

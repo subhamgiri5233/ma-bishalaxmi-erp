@@ -11,7 +11,10 @@ import {
   Wallet,
   CheckCircle,
   FileText,
-  Printer
+  Printer,
+  Edit2,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
 import { customerService } from '../../services/customerService';
 import Card from '../../components/common/Card';
@@ -35,13 +38,19 @@ const CustomersPage = () => {
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [selectedCustomerForPrint, setSelectedCustomerForPrint] = useState(null);
 
-  // Add Customer Modal
+  // Add / Edit / Delete Customer Modal states
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState(null);
+  const [deletingCustomer, setDeletingCustomer] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleteNeedsForce, setDeleteNeedsForce] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     mobileNumber: '',
     address: '',
-    notes: ''
+    notes: '',
+    status: 'ACTIVE'
   });
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState('');
@@ -71,7 +80,28 @@ const CustomersPage = () => {
     fetchCustomers();
   }, [search, hasDueOnly]);
 
-  const handleCreateCustomer = async (e) => {
+  const handleOpenAddModal = () => {
+    setEditingCustomer(null);
+    setFormData({ name: '', mobileNumber: '', address: '', notes: '', status: 'ACTIVE' });
+    setFormError('');
+    setIsAddModalOpen(true);
+  };
+
+  const handleOpenEditModal = (customer, e) => {
+    if (e) e.stopPropagation();
+    setEditingCustomer(customer);
+    setFormData({
+      name: customer.name || '',
+      mobileNumber: customer.mobileNumber || '',
+      address: customer.address || '',
+      notes: customer.notes || '',
+      status: customer.status || 'ACTIVE'
+    });
+    setFormError('');
+    setIsAddModalOpen(true);
+  };
+
+  const handleSaveCustomer = async (e) => {
     e.preventDefault();
     setFormError('');
     if (!formData.name.trim()) {
@@ -81,16 +111,38 @@ const CustomersPage = () => {
 
     try {
       setFormLoading(true);
-      const res = await customerService.createCustomer({ ...formData, businessModule: 'BUSINESS' });
+      const res = editingCustomer
+        ? await customerService.updateCustomer(editingCustomer._id, formData)
+        : await customerService.createCustomer({ ...formData, businessModule: 'BUSINESS' });
       if (res.success) {
         setIsAddModalOpen(false);
-        setFormData({ name: '', mobileNumber: '', address: '', notes: '' });
+        setEditingCustomer(null);
+        setFormData({ name: '', mobileNumber: '', address: '', notes: '', status: 'ACTIVE' });
         fetchCustomers();
       }
     } catch (err) {
-      setFormError(err.message || 'Failed to create customer');
+      setFormError(err.message || (editingCustomer ? 'Failed to update customer' : 'Failed to create customer'));
     } finally {
       setFormLoading(false);
+    }
+  };
+
+  const handleDeleteCustomer = async (force = false) => {
+    if (!deletingCustomer) return;
+    try {
+      setDeleteLoading(true);
+      setDeleteError('');
+      await customerService.deleteCustomer(deletingCustomer._id, force);
+      setDeletingCustomer(null);
+      setDeleteNeedsForce(false);
+      fetchCustomers();
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete customer');
+      if (err.error === 'CUSTOMER_HAS_TRANSACTIONS' || err.hasTransactions || err.response?.data?.hasTransactions) {
+        setDeleteNeedsForce(true);
+      }
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -111,7 +163,7 @@ const CustomersPage = () => {
               : 'Customer accounts directory, lifetime sales, and running due khata ledger'}
           </p>
         </div>
-        <Button onClick={() => setIsAddModalOpen(true)} variant="primary" icon={Plus}>
+        <Button onClick={handleOpenAddModal} variant="primary" icon={Plus}>
           {i18n.language === 'bn' ? 'নতুন গ্রাহক যোগ করুন' : 'Add Customer'}
         </Button>
       </div>
@@ -235,8 +287,8 @@ const CustomersPage = () => {
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -251,10 +303,40 @@ const CustomersPage = () => {
                             <span>{i18n.language === 'bn' ? 'প্রিন্ট বিল' : 'Print Bill'}</span>
                           </button>
 
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-brand-600">
+                          <button
+                            type="button"
+                            onClick={(e) => handleOpenEditModal(c, e)}
+                            className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200 transition-colors"
+                            title={i18n.language === 'bn' ? 'গ্রাহক এডিট করুন' : 'Edit Customer'}
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDeleteError('');
+                              setDeleteNeedsForce(false);
+                              setDeletingCustomer(c);
+                            }}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors"
+                            title={i18n.language === 'bn' ? 'গ্রাহক ডিলিট করুন' : 'Delete Customer'}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(`/customers/${c._id}`);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-brand-600 ml-1"
+                          >
                             <span>{i18n.language === 'bn' ? 'খাতা' : 'Ledger'}</span>
                             <ArrowRight className="w-3.5 h-3.5" />
-                          </span>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -277,13 +359,20 @@ const CustomersPage = () => {
         initialCustomer={selectedCustomerForPrint}
       />
 
-      {/* Add Customer Modal */}
+      {/* Add / Edit Customer Modal */}
       <Modal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title={i18n.language === 'bn' ? 'নতুন গ্রাহক যোগ করুন' : 'Add New Customer'}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setEditingCustomer(null);
+        }}
+        title={
+          editingCustomer
+            ? (i18n.language === 'bn' ? `গ্রাহক সম্পাদনা — ${editingCustomer.name}` : `Edit Customer — ${editingCustomer.name}`)
+            : (i18n.language === 'bn' ? 'নতুন গ্রাহক যোগ করুন' : 'Add New Customer')
+        }
       >
-        <form onSubmit={handleCreateCustomer} className="space-y-4">
+        <form onSubmit={handleSaveCustomer} className="space-y-4">
           {formError && (
             <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg">
               {formError}
@@ -315,6 +404,21 @@ const CustomersPage = () => {
               placeholder="e.g. Rakshaskhali, Pathar Pratima"
             />
           </div>
+          {editingCustomer && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                {i18n.language === 'bn' ? 'অ্যাকাউন্ট স্ট্যাটাস' : 'Account Status'}
+              </label>
+              <select
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                <option value="ACTIVE">{i18n.language === 'bn' ? 'সক্রিয় (Active)' : 'Active'}</option>
+                <option value="INACTIVE">{i18n.language === 'bn' ? 'নিষ্ক্রিয় (Inactive)' : 'Inactive'}</option>
+              </select>
+            </div>
+          )}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               {i18n.language === 'bn' ? 'নোট / মন্তব্য (ঐচ্ছিক)' : 'Notes (Optional)'}
@@ -327,14 +431,78 @@ const CustomersPage = () => {
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setIsAddModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setIsAddModalOpen(false);
+                setEditingCustomer(null);
+              }}
+            >
               {i18n.language === 'bn' ? 'বাতিল' : 'Cancel'}
             </Button>
             <Button type="submit" variant="primary" loading={formLoading}>
-              {i18n.language === 'bn' ? 'গ্রাহক সংরক্ষণ করুন' : 'Save Customer'}
+              {editingCustomer
+                ? (i18n.language === 'bn' ? 'গ্রাহক আপডেট করুন' : 'Update Customer')
+                : (i18n.language === 'bn' ? 'গ্রাহক সংরক্ষণ করুন' : 'Save Customer')}
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Delete Customer Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(deletingCustomer)}
+        onClose={() => !deleteLoading && setDeletingCustomer(null)}
+        title={i18n.language === 'bn' ? 'গ্রাহক ডিলিট নিশ্চিত করুন' : 'Delete Customer'}
+      >
+        {deletingCustomer && (
+          <div className="space-y-4">
+            {deleteError && (
+              <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-800 rounded-lg space-y-2">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>{deleteError}</span>
+                </div>
+                {deleteNeedsForce && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    loading={deleteLoading}
+                    onClick={() => handleDeleteCustomer(true)}
+                  >
+                    {i18n.language === 'bn' ? 'তবুও ডিলিট করুন (Force Delete)' : 'Confirm Force Delete'}
+                  </Button>
+                )}
+              </div>
+            )}
+
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-900 space-y-1">
+              <div>
+                {i18n.language === 'bn'
+                  ? `আপনি কি নিশ্চিতভাবে "${deletingCustomer.name}" (${deletingCustomer.customerId || ''}) ডিলিট করতে চান?`
+                  : `Are you sure you want to permanently delete "${deletingCustomer.name}" (${deletingCustomer.customerId || ''})?`}
+              </div>
+              {deletingCustomer.outstandingBalance > 0 && (
+                <div className="font-bold text-rose-700">
+                  {i18n.language === 'bn'
+                    ? `সতর্কতা: বর্তমান বাকি ₹${Number(deletingCustomer.outstandingBalance).toLocaleString('en-IN')}`
+                    : `Warning: Outstanding due balance is ₹${Number(deletingCustomer.outstandingBalance).toLocaleString('en-IN')}`}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setDeletingCustomer(null)} disabled={deleteLoading}>
+                {i18n.language === 'bn' ? 'বাতিল' : 'Cancel'}
+              </Button>
+              <Button type="button" variant="danger" loading={deleteLoading} onClick={() => handleDeleteCustomer(false)}>
+                {i18n.language === 'bn' ? 'হ্যাঁ, ডিলিট করুন' : 'Delete Customer'}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

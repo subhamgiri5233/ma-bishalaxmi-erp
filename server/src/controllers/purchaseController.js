@@ -1,5 +1,10 @@
 const Purchase = require('../models/Purchase');
-const { recordPurchase, cancelPurchase } = require('../services/inventoryService');
+const {
+  recordPurchase,
+  updatePurchase,
+  deletePurchase,
+  cancelPurchase
+} = require('../services/inventoryService');
 
 const getPurchases = async (req, res, next) => {
   try {
@@ -134,9 +139,52 @@ const cancelPurchaseHandler = async (req, res, next) => {
   }
 };
 
+const updatePurchaseHandler = async (req, res, next) => {
+  try {
+    const purchase = await updatePurchase({
+      purchaseId: req.params.id,
+      ...req.body,
+      user: req.user,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent']
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Purchase updated and stock recalculated successfully.',
+      data: { purchase }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deletePurchaseHandler = async (req, res, next) => {
+  try {
+    const force = req.query.force === 'true' || req.body?.force === true;
+    const result = await deletePurchase({
+      purchaseId: req.params.id,
+      force,
+      user: req.user,
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent']
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Purchase deleted successfully.',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getPurchases,
   createPurchase: createPurchaseHandler,
   getPurchaseById,
+  updatePurchase: updatePurchaseHandler,
+  deletePurchase: deletePurchaseHandler,
   cancelPurchase: cancelPurchaseHandler
 };

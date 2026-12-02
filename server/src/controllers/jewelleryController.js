@@ -310,6 +310,7 @@ const createBill = async (req, res, next) => {
         purity: it.purity || '22K (916 HALLMARK)',
         hsnCode: it.hsnCode || '7113',
         hallmarkHUID: (it.hallmarkHUID || '').trim().toUpperCase(),
+        quantity: qty,
         grossWeight: gross,
         stoneWeight: stoneWt,
         netWeight: net,
@@ -857,10 +858,405 @@ const getJewelleryCustomers = async (req, res, next) => {
   }
 };
 
+/**
+ * Shared helper: Compute line item weights, making charges, exchange, GST, and payment status
+ */
+const computeJewelleryBillPayload = ({
+  items = [],
+  oldGoldExchange = {},
+  discountAmount = 0,
+  taxRatePercentage = 3,
+  instantPaidAmount = 0
+}) => {
+  let totalGrossWeight = 0;
+  let totalStoneWeight = 0;
+  let totalNetGoldWeight = 0;
+  let totalNetSilverWeight = 0;
+  let totalMetalValue = 0;
+  let totalMakingCharges = 0;
+  let totalStoneCharges = 0;
+
+  const processedItems = items.map((it) => {
+    const gross = Number(it.grossWeight) || 0;
+    const stoneWt = Number(it.stoneWeight) || 0;
+    const net = Math.max(0, Number((gross - stoneWt).toFixed(3)));
+    const ratePerG = Number(it.metalRatePerGram) || 0;
+    const metalVal = Number((net * ratePerG).toFixed(2));
+
+    let makingAmount = 0;
+    const mcType = it.makingChargeType || 'PER_PIECE';
+    const mcRate = Number(it.makingChargeRate) || 0;
+    const qty = Math.max(1, Number(it.quantity) || 1);
+
+    if (mcType === 'PER_PIECE' || mcType === 'FLAT') {
+      makingAmount = Number((mcRate * qty).toFixed(2));
+    } else if (mcType === 'PER_GRAM') {
+      makingAmount = Number((net * mcRate).toFixed(2));
+    } else if (mcType === 'PERCENTAGE') {
+      makingAmount = Number(((metalVal * mcRate) / 100).toFixed(2));
+    } else {
+      makingAmount = Number((mcRate * qty).toFixed(2));
+    }
+
+    const stoneVal = Number(it.stoneCharge) || 0;
+    const itTotal = Number((metalVal + makingAmount + stoneVal).toFixed(2));
+
+    totalGrossWeight += gross;
+    totalStoneWeight += stoneWt;
+    if (it.metalType === 'SILVER') {
+      totalNetSilverWeight += net;
+    } else {
+      totalNetGoldWeight += net;
+    }
+
+    totalMetalValue += metalVal;
+    totalMakingCharges += makingAmount;
+    totalStoneCharges += stoneVal;
+
+    return {
+      ornamentType: (it.ornamentType || 'Ornament').trim(),
+      metalType: it.metalType || 'GOLD',
+      purity: it.purity || '22K (916 HALLMARK)',
+      hsnCode: it.hsnCode || '7113',
+      hallmarkHUID: (it.hallmarkHUID || '').trim().toUpperCase(),
+      quantity: qty,
+      grossWeight: gross,
+      stoneWeight: stoneWt,
+      netWeight: net,
+      metalRatePerGram: ratePerG,
+      metalAmount: metalVal,
+      makingChargeType: mcType,
+      makingChargeRate: mcRate,
+      makingChargeAmount: makingAmount,
+      stoneCharge: stoneVal,
+      itemTotal: itTotal
+    };
+  });
+
+  const grossBillAmount = Number(
+    (totalMetalValue + totalMakingCharges + totalStoneCharges).toFixed(2)
+  );
+
+  let exchangeVal = 0;
+  let processedExchange = { hasExchange: false };
+
+  if (oldGoldExchange && oldGoldExchange.hasExchange) {
+    const exGross = Number(oldGoldExchange.grossWeight) || 0;
+    const exLoss = Number(oldGoldExchange.meltingLossWeight) || 0;
+    const exNet = Math.max(0, Number((exGross - exLoss).toFixed(3)));
+    const exPurity = Number(oldGoldExchange.purityPercentage) || 85;
+    const exRate = Number(oldGoldExchange.ratePerGram) || 0;
+    exchangeVal = Number(((exNet * (exPurity / 100)) * exRate).toFixed(2));
+
+    processedExchange = {
+      hasExchange: true,
+      description: (oldGoldExchange.description || 'Old Gold Exchange').trim(),
+      metalType: oldGoldExchange.metalType || 'GOLD',
+      grossWeight: exGross,
+      meltingLossWeight: exLoss,
+      netWeight: exNet,
+      purityPercentage: exPurity,
+      ratePerGram: exRate,
+      exchangeValue: exchangeVal
+    };
+  }
+
+  const discount = Number(discountAmount) || 0;
+  const taxableAmount = Math.max(0, Number((grossBillAmount - discount).toFixed(2)));
+  const taxRate = Number(taxRatePercentage) || 0;
+  let cgst = 0;
+  let sgst = 0;
+  let totalTax = 0;
+
+  if (taxRate > 0) {
+    const halfRate = taxRate / 2;
+    cgst = Number(((taxableAmount * halfRate) / 100).toFixed(2));
+    sgst = Number(((taxableAmount * halfRate) / 100).toFixed(2));
+    totalTax = Number((cgst + sgst).toFixed(2));
+  }
+
+  const finalBillAmount = Math.max(
+    0,
+    Number((taxableAmount + totalTax - exchangeVal).toFixed(2))
+  );
+
+  const paid = Math.max(0, Number(instantPaidAmount) || 0);
+  const remainingDue = Math.max(0, Number((finalBillAmount - paid).toFixed(2)));
+
+  let paymentStatus = 'PAID';
+  if (paid <= 0 && finalBillAmount > 0) {
+    paymentStatus = 'DUE';
+  } else if (remainingDue > 0) {
+    paymentStatus = 'PARTIAL';
+  }
+
+  return {
+    processedItems,
+    totalGrossWeight: Number(totalGrossWeight.toFixed(3)),
+    totalStoneWeight: Number(totalStoneWeight.toFixed(3)),
+    totalNetGoldWeight: Number(totalNetGoldWeight.toFixed(3)),
+    totalNetSilverWeight: Number(totalNetSilverWeight.toFixed(3)),
+    totalMetalValue,
+    totalMakingCharges,
+    totalStoneCharges,
+    grossBillAmount,
+    processedExchange,
+    discount,
+    taxRate,
+    cgst,
+    sgst,
+    totalTax,
+    finalBillAmount,
+    paid,
+    remainingDue,
+    paymentStatus
+  };
+};
+
+/**
+ * 6b. Update an existing Computerized Jewellery Bill (adjusts customer balance)
+ */
+const updateBill = async (req, res, next) => {
+  try {
+    const bill = await JewelleryBill.findById(req.params.id);
+    if (!bill) {
+      return res.status(404).json({
+        success: false,
+        message: 'Jewellery bill not found.',
+        error: 'BILL_NOT_FOUND'
+      });
+    }
+
+    const {
+      customerSelectionType = 'WALKIN',
+      customerId,
+      customerName,
+      customerMobile,
+      village,
+      address,
+      customerPan,
+      customerAadhaar,
+      billDate,
+      billType = bill.billType || 'CASH_MEMO',
+      items = [],
+      oldGoldExchange = {},
+      discountAmount = 0,
+      taxRatePercentage = 0,
+      instantPaidAmount = 0,
+      paymentMethod = 'CASH',
+      transactionRef = '',
+      dueDate = null,
+      notes = ''
+    } = req.body;
+
+    if (!items || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'At least one jewellery item is required.',
+        error: 'ITEMS_REQUIRED'
+      });
+    }
+
+    // Reverse old customer amounts before applying edited bill
+    if (bill.customerId) {
+      const oldCustomer = await Customer.findById(bill.customerId);
+      if (oldCustomer) {
+        oldCustomer.totalPurchasesAmount = Math.max(0, Number(((oldCustomer.totalPurchasesAmount || 0) - (bill.finalBillAmount || 0)).toFixed(2)));
+        oldCustomer.totalAmountPaid = Math.max(0, Number(((oldCustomer.totalAmountPaid || 0) - (bill.instantPaidAmount || 0)).toFixed(2)));
+        oldCustomer.outstandingBalance = Math.max(0, Number(((oldCustomer.outstandingBalance || 0) - (bill.remainingDueAmount || 0)).toFixed(2)));
+        await oldCustomer.save();
+      }
+    }
+
+    // Resolve target customer
+    let customer = null;
+    let finalPartyId = bill.partyId || null;
+    let finalCustomerName = (customerName || '').trim();
+    let finalMobile = (customerMobile || '').trim();
+    let finalVillage = (village || address || '').trim();
+    let finalAddress = (address || village || '').trim();
+    let isWalkIn = false;
+
+    if (customerSelectionType === 'EXISTING' && customerId) {
+      customer = await Customer.findById(customerId);
+      if (!customer) {
+        return res.status(404).json({
+          success: false,
+          message: 'Selected customer not found.',
+          error: 'CUSTOMER_NOT_FOUND'
+        });
+      }
+      finalCustomerName = customer.name;
+      finalMobile = customer.mobileNumber || '';
+      finalVillage = customer.address || finalVillage;
+      finalAddress = customer.address || finalAddress;
+      finalPartyId = customer.partyId || null;
+    } else if (customerSelectionType === 'NEW') {
+      if (!finalCustomerName) {
+        return res.status(400).json({
+          success: false,
+          message: 'Customer name is required.',
+          error: 'NAME_REQUIRED'
+        });
+      }
+      if (finalMobile) {
+        customer = await Customer.findOne({ mobileNumber: finalMobile, businessModule: 'JEWELLERY' });
+      }
+      if (!customer) {
+        const customerCode = await generateCustomerId('JEWELLERY');
+        customer = await Customer.create({
+          customerId: customerCode,
+          businessModule: 'JEWELLERY',
+          name: finalCustomerName,
+          mobileNumber: finalMobile,
+          address: finalVillage
+        });
+      }
+      finalPartyId = customer.partyId || null;
+    } else {
+      isWalkIn = true;
+      finalCustomerName = finalCustomerName || 'সাধারণ গ্রাহক (Walk-in Customer)';
+    }
+
+    const computed = computeJewelleryBillPayload({
+      items,
+      oldGoldExchange,
+      discountAmount,
+      taxRatePercentage,
+      instantPaidAmount
+    });
+
+    bill.billDate = billDate ? new Date(billDate) : bill.billDate;
+    bill.billType = billType;
+    bill.customerId = customer?._id || null;
+    bill.partyId = finalPartyId;
+    bill.customerName = finalCustomerName;
+    bill.customerMobile = finalMobile;
+    bill.village = finalVillage;
+    bill.address = finalAddress;
+    bill.customerPan = (customerPan || '').trim().toUpperCase();
+    bill.customerAadhaar = (customerAadhaar || '').trim();
+    bill.isWalkIn = isWalkIn;
+    bill.items = computed.processedItems;
+    bill.totalGrossWeight = computed.totalGrossWeight;
+    bill.totalStoneWeight = computed.totalStoneWeight;
+    bill.totalNetGoldWeight = computed.totalNetGoldWeight;
+    bill.totalNetSilverWeight = computed.totalNetSilverWeight;
+    bill.totalMetalValue = computed.totalMetalValue;
+    bill.totalMakingCharges = computed.totalMakingCharges;
+    bill.totalStoneCharges = computed.totalStoneCharges;
+    bill.grossBillAmount = computed.grossBillAmount;
+    bill.oldGoldExchange = computed.processedExchange;
+    bill.discountAmount = computed.discount;
+    bill.taxRatePercentage = computed.taxRate;
+    bill.cgstAmount = computed.cgst;
+    bill.sgstAmount = computed.sgst;
+    bill.totalTaxAmount = computed.totalTax;
+    bill.finalBillAmount = computed.finalBillAmount;
+    bill.instantPaidAmount = computed.paid;
+    bill.remainingDueAmount = computed.remainingDue;
+    bill.paymentStatus = computed.paymentStatus;
+    bill.paymentMethod = paymentMethod;
+    bill.transactionRef = (transactionRef || '').trim();
+    bill.dueDate = dueDate ? new Date(dueDate) : null;
+    bill.notes = (notes || '').trim();
+    await bill.save();
+
+    if (customer) {
+      customer.totalPurchasesAmount = Number(((customer.totalPurchasesAmount || 0) + computed.finalBillAmount).toFixed(2));
+      customer.totalAmountPaid = Number(((customer.totalAmountPaid || 0) + computed.paid).toFixed(2));
+      customer.outstandingBalance = Number(((customer.outstandingBalance || 0) + computed.remainingDue).toFixed(2));
+      await customer.save();
+    }
+
+    if (req.user) {
+      await AuditLog.create({
+        userId: req.user._id,
+        userName: req.user.name,
+        action: 'JEWELLERY_BILL_UPDATED',
+        entityType: 'JewelleryBill',
+        entityId: bill._id,
+        details: {
+          billNumber: bill.billNumber,
+          customerName: finalCustomerName,
+          finalBillAmount: computed.finalBillAmount,
+          paid: computed.paid,
+          remainingDue: computed.remainingDue
+        },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent')
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Jewellery bill updated successfully.',
+      data: { bill }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 6c. Permanently delete a Jewellery Bill and adjust customer balance
+ */
+const deleteBill = async (req, res, next) => {
+  try {
+    const bill = await JewelleryBill.findById(req.params.id);
+    if (!bill) {
+      return res.status(404).json({
+        success: false,
+        message: 'Jewellery bill not found.',
+        error: 'BILL_NOT_FOUND'
+      });
+    }
+
+    if (bill.customerId) {
+      const customer = await Customer.findById(bill.customerId);
+      if (customer) {
+        customer.totalPurchasesAmount = Math.max(0, Number(((customer.totalPurchasesAmount || 0) - (bill.finalBillAmount || 0)).toFixed(2)));
+        customer.totalAmountPaid = Math.max(0, Number(((customer.totalAmountPaid || 0) - (bill.instantPaidAmount || 0)).toFixed(2)));
+        customer.outstandingBalance = Math.max(0, Number(((customer.outstandingBalance || 0) - (bill.remainingDueAmount || 0)).toFixed(2)));
+        await customer.save();
+      }
+    }
+
+    await JewelleryBill.findByIdAndDelete(bill._id);
+
+    if (req.user) {
+      await AuditLog.create({
+        userId: req.user._id,
+        userName: req.user.name,
+        action: 'JEWELLERY_BILL_DELETED',
+        entityType: 'JewelleryBill',
+        entityId: bill._id,
+        details: {
+          billNumber: bill.billNumber,
+          customerName: bill.customerName,
+          finalBillAmount: bill.finalBillAmount
+        },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent')
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Jewellery bill '${bill.billNumber}' deleted successfully.`,
+      data: { billId: bill._id }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getDailyRates,
   updateDailyRates,
   createBill,
+  updateBill,
+  deleteBill,
   getBills,
   getBillById,
   payBillDue,

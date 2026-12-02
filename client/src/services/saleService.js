@@ -13,6 +13,14 @@ export const saleService = {
     return api.get(`/sales/${id}`);
   },
 
+  updateSale: async (id, saleData) => {
+    return api.put(`/sales/${id}`, saleData);
+  },
+
+  deleteSale: async (id) => {
+    return api.delete(`/sales/${id}`);
+  },
+
   cancelSale: async (id, reason) => {
     return api.post(`/sales/${id}/cancel`, { reason });
   }

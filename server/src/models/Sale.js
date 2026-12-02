@@ -21,6 +21,14 @@ const saleItemSchema = new mongoose.Schema({
     required: [true, 'Unit is required'],
     trim: true
   },
+  baseQuantity: {
+    type: Number,
+    min: [0.001, 'Base quantity must be greater than zero']
+  },
+  baseUnit: {
+    type: String,
+    trim: true
+  },
   sellingRate: {
     type: Number,
     required: [true, 'Selling rate is required'],

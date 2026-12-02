@@ -23,6 +23,19 @@ const categorySchema = new mongoose.Schema(
       },
       default: 'Bag'
     },
+    secondaryUnit: {
+      type: String,
+      enum: {
+        values: ['', 'Bag', 'Piece', 'KG', 'Litre', 'CFT', 'Packet', 'Box', 'Tin', 'Quintal', 'Ton', 'Truck'],
+        message: '{VALUE} is not a supported secondary unit of measurement'
+      },
+      default: ''
+    },
+    conversionFactor: {
+      type: Number,
+      default: 1,
+      min: [0.001, 'Conversion factor must be greater than zero']
+    },
     minimumStockAlert: {
       type: Number,
       required: [true, 'Minimum stock alert threshold is required'],

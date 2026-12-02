@@ -2,31 +2,101 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Printer,
+  Download,
+  Loader2,
   X,
   Store,
-  Calendar,
-  User,
-  CreditCard,
-  Banknote,
-  Clock,
   PenTool,
-  CheckCircle2,
   FileText,
   MessageCircle
 } from 'lucide-react';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
 import Button from '../../components/common/Button';
+import { numberToWordsClean } from '../../utils/numberToWords';
 
 const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = null }) => {
   const { i18n } = useTranslation();
   const isBengali = i18n.language === 'bn';
 
-  // Print format: 'THERMAL' (80mm POS Billing Machine) or 'STANDARD' (A4/A5 Commercial Invoice)
+  // Print format: 'THERMAL' (80mm POS Billing Machine) or 'STANDARD' (A4 Commercial Invoice)
   const [printFormat, setPrintFormat] = useState('THERMAL');
+  const [downloading, setDownloading] = useState(false);
 
   if (!isOpen || !sale) return null;
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownloadPdf = async () => {
+    const element = document.getElementById('standard-bill-invoice');
+    if (!element) return;
+    try {
+      setDownloading(true);
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
+      const imgs = Array.from(element.querySelectorAll('img'));
+      await Promise.all(
+        imgs.map((img) => {
+          if (img.complete) return Promise.resolve();
+          return new Promise((resolve) => {
+            img.onload = resolve;
+            img.onerror = resolve;
+          });
+        })
+      );
+
+      const canvas = await html2canvas(element, {
+        scale: 2.2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#FFFFFF',
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 1024,
+        onclone: (clonedDoc) => {
+          const root = clonedDoc.getElementById('enterprise-sale-printable-root');
+          if (root) {
+            root.style.maxHeight = 'none';
+            root.style.overflow = 'visible';
+            root.style.padding = '0';
+            root.style.display = 'block';
+          }
+          const inv = clonedDoc.getElementById('standard-bill-invoice');
+          if (inv) {
+            inv.style.width = '780px';
+            inv.style.maxWidth = '780px';
+            inv.style.minHeight = '1040px';
+            inv.style.margin = '0 auto';
+            inv.style.boxShadow = 'none';
+            inv.style.backgroundColor = '#FFFFFF';
+          }
+        }
+      });
+
+      const imgData = canvas.toDataURL('image/jpeg', 0.98);
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 5;
+      const maxW = pageWidth - margin * 2;
+      const maxH = pageHeight - margin * 2;
+      const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+      const renderW = canvas.width * ratio;
+      const renderH = canvas.height * ratio;
+      const offsetX = (pageWidth - renderW) / 2;
+
+      pdf.addImage(imgData, 'JPEG', offsetX, margin, renderW, renderH);
+      pdf.save(`MA_BISHALAXMI_ENTERPRISE_${sale.invoiceNumber || 'INVOICE'}.pdf`);
+    } catch (err) {
+      console.error('Enterprise PDF download error:', err);
+      alert('Could not download PDF. You can also click Print Bill and choose "Save as PDF".');
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const saleDateObj = new Date(sale.salesDate || sale.createdAt || Date.now());
@@ -92,9 +162,56 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
     window.open(targetUrl, '_blank');
   };
 
+  const a4FillerCount = Math.max(0, 9 - items.length);
+  const a4FillerRows = Array.from({ length: a4FillerCount });
+
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden print:shadow-none print:border-none print:max-w-none print:w-full print:rounded-none">
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden !important;
+          }
+          #enterprise-sale-printable-root,
+          #enterprise-sale-printable-root * {
+            visibility: visible !important;
+          }
+          #enterprise-sale-printable-root {
+            position: fixed !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 100vw !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: white !important;
+            z-index: 9999999 !important;
+          }
+          #standard-bill-invoice {
+            box-shadow: none !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            min-height: 274mm !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: space-between !important;
+            padding: 6mm 8mm !important;
+            margin: 0 auto !important;
+            box-sizing: border-box !important;
+          }
+          .print-hidden,
+          .print\\:hidden {
+            display: none !important;
+            visibility: hidden !important;
+          }
+          @page {
+            size: A4 portrait;
+            margin: 6mm 8mm;
+          }
+        }
+      `}</style>
+
+      <div className={`relative w-full ${printFormat === 'STANDARD' ? 'max-w-4xl' : 'max-w-2xl'} bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden print:shadow-none print:border-none print:max-w-none print:w-full print:rounded-none`}>
         
         {/* MODAL CONTROL HEADER (Hidden when printing) */}
         <div className="flex flex-wrap items-center justify-between px-5 py-3.5 bg-slate-50 border-b border-slate-200 print:hidden gap-3">
@@ -110,7 +227,7 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Format Switcher */}
             <div className="flex bg-slate-200/80 p-0.5 rounded-lg text-xs font-medium">
               <button
@@ -153,6 +270,20 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
               WhatsApp
             </Button>
 
+            {printFormat === 'STANDARD' && (
+              <Button
+                type="button"
+                variant="outline"
+                icon={downloading ? Loader2 : Download}
+                onClick={handleDownloadPdf}
+                disabled={downloading}
+                size="sm"
+                className="border-emerald-700 text-emerald-900 hover:bg-emerald-50 font-bold"
+              >
+                {downloading ? 'Downloading...' : 'Download A4 PDF'}
+              </Button>
+            )}
+
             <Button
               variant="primary"
               icon={Printer}
@@ -173,7 +304,10 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
         </div>
 
         {/* PRINTABLE CONTAINER */}
-        <div className="p-4 sm:p-6 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-0 bg-slate-100/50 print:bg-white flex justify-center">
+        <div
+          id="enterprise-sale-printable-root"
+          className="p-4 sm:p-6 max-h-[84vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-0 bg-slate-100/50 print:bg-white flex justify-center"
+        >
           
           {/* ========================================================================= */}
           {/* 1. PROFESSIONAL POS BILLING MACHINE FORMAT (80mm THERMAL RECEIPT)         */}
@@ -412,177 +546,445 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
           )}
 
           {/* ========================================================================= */}
-          {/* 2. STANDARD A4 / A5 COMMERCIAL INVOICE FORMAT                             */}
+          {/* 2. STANDARD A4 COMMERCIAL INVOICE / CASH MEMO FORMAT                      */}
           {/* ========================================================================= */}
           {printFormat === 'STANDARD' && (
             <div
               id="standard-bill-invoice"
-              className="w-full max-w-xl bg-white border border-slate-200 shadow-md p-6 text-slate-800 text-xs print:shadow-none print:border-none print:p-4 print:max-w-none print:w-full"
+              className="w-full max-w-[780px] bg-white border-2 border-[#0f5132] shadow-xl p-6 text-slate-900 text-xs print:shadow-none print:max-w-none print:w-full flex flex-col justify-between"
+              style={{
+                minHeight: '980px',
+                backgroundColor: '#FFFFFF',
+                fontFamily: "'Inter', 'Hind Siliguri', sans-serif",
+                boxSizing: 'border-box'
+              }}
             >
-              {/* Header (Matching Authentic Cash Memo) */}
-              <div className="border-b-2 border-slate-900 pb-4">
-                {/* Top Strip: Cash Memo Tag & Phone Numbers */}
-                <div className="flex justify-between items-center text-xs pb-2 border-b border-slate-200 mb-3">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white font-bold text-[11px] uppercase tracking-wider">
-                      {isDueSale ? 'বাকি মেমো' : 'ক্যাশমেমো'}
-                    </span>
-                    <span className="font-mono text-slate-600 font-bold">
-                      #{sale.invoiceNumber}
-                    </span>
-                  </div>
-                  <div className="text-right font-bold text-slate-800 text-[11px] leading-tight">
-                    <span>M - 8348451793 / 9735647486 (পঙ্কজ) / 8927797623</span>
-                  </div>
+              <style>{`
+                #standard-bill-invoice * { box-sizing: border-box; }
+                #standard-bill-invoice .ent-meta-table { width: 100%; border-collapse: collapse; border: 1px solid #0f5132; margin-top: 10px; font-size: 12px; table-layout: fixed; }
+                #standard-bill-invoice .ent-meta-table td { border: 1px solid #0f5132; padding: 6px 10px; vertical-align: middle; line-height: 1.45; }
+                #standard-bill-invoice .ent-items-table { width: 100%; border-collapse: collapse; border: 1px solid #0f5132; margin-top: 12px; font-size: 12px; }
+                #standard-bill-invoice .ent-items-table th { background-color: #ecfdf5; color: #064e3b; border-bottom: 1.5px solid #0f5132; border-right: 1px solid #0f5132; padding: 8px 8px; font-weight: 800; text-transform: uppercase; font-size: 11px; }
+                #standard-bill-invoice .ent-items-table th:last-child { border-right: none; }
+                #standard-bill-invoice .ent-items-table td { border-right: 1px solid #0f5132; padding: 7px 8px; vertical-align: middle; }
+                #standard-bill-invoice .ent-items-table td:last-child { border-right: none; }
+              `}</style>
+
+              <div>
+                {/* Top Decorative Strip */}
+                <div
+                  style={{
+                    background: 'linear-gradient(90deg, #064e3b 0%, #0f766e 50%, #064e3b 100%)',
+                    color: '#FFFFFF',
+                    padding: '6px 14px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    letterSpacing: '0.04em'
+                  }}
+                >
+                  <span>{isDueSale ? 'বাকি মেমো • DUE INVOICE' : 'ক্যাশমেমো • CASH MEMO / TAX INVOICE'}</span>
+                  <span>Mob: 8348451793 / 9735647486 (পঙ্কজ) / 8927797623</span>
                 </div>
 
-                {/* Main Heading & Business Details */}
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h1 className="text-2xl font-black tracking-tight text-slate-900 leading-tight">
+                {/* Main Shop Branding */}
+                <div
+                  style={{
+                    borderBottom: '2px solid #0f5132',
+                    padding: '12px 10px 10px 10px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '12px',
+                    backgroundColor: '#f8fafc'
+                  }}
+                >
+                  <div style={{ flex: 1 }}>
+                    <h1
+                      style={{
+                        fontSize: '25px',
+                        fontWeight: 900,
+                        color: '#064e3b',
+                        margin: 0,
+                        lineHeight: 1.2
+                      }}
+                    >
                       মা বিশালাক্ষী এন্টারপ্রাইজ
                     </h1>
-                    <div className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                    <div
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: 800,
+                        color: '#0f172a',
+                        letterSpacing: '0.08em',
+                        marginTop: '2px'
+                      }}
+                    >
                       MA BISHALAXMI ENTERPRISE
                     </div>
-                    <p className="text-xs font-semibold text-slate-700 mt-1">
+                    <p style={{ fontSize: '11.5px', fontWeight: 600, color: '#334155', margin: '4px 0 0 0' }}>
                       বিল্ডিং মেটেরিয়ালস, ধান ও জেনারেল সাপ্লায়ার্স (Building Materials, Paddy &amp; General Suppliers)
                     </p>
-                    <p className="text-[11px] font-bold text-slate-800 mt-0.5">
-                      প্রোঃ- বিপ্লব মাইতি, / পরিঃ- পঙ্কজ মাইতি
-                    </p>
-                    <p className="text-[11px] text-slate-600 mt-0.5">
-                      স্থান ঃ- রাক্ষসখালী হাইস্কুল বাজার, দঃ ২৪ পরগণা - ৭৪৩৩৭১
+                    <p style={{ fontSize: '11px', fontWeight: 700, color: '#0f172a', margin: '2px 0 0 0' }}>
+                      প্রোঃ- বিপ্লব মাইতি / পরিঃ- পঙ্কজ মাইতি • স্থানঃ রাক্ষসখালী হাইস্কুল বাজার, দঃ ২৪ পরগণা - ৭৪৩৩৭১
                     </p>
                   </div>
-                  <div className="text-right">
-                    <span className={`inline-block px-3 py-1 rounded text-xs font-bold uppercase tracking-wider ${
-                      isDueSale ? 'bg-rose-100 text-rose-900 border border-rose-300' : 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                    }`}>
-                      {isDueSale ? 'DUE INVOICE / বাকি চালান' : 'TAX / CASH INVOICE'}
-                    </span>
-                    <p className="text-[11px] text-slate-500 font-mono mt-1">
-                      {formattedDate} {formattedTime}
-                    </p>
+
+                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <div
+                      style={{
+                        display: 'inline-block',
+                        padding: '5px 12px',
+                        borderRadius: '4px',
+                        fontSize: '11px',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                        backgroundColor: isDueSale ? '#ffe4e6' : '#d1fae5',
+                        color: isDueSale ? '#9f1239' : '#065f46',
+                        border: `1px solid ${isDueSale ? '#fda4af' : '#6ee7b7'}`
+                      }}
+                    >
+                      {(sale.dueAmount || 0) > 0
+                        ? 'DUE INVOICE / বাকি'
+                        : isDueSale
+                        ? 'DUE SETTLED'
+                        : 'PAID INVOICE'}
+                    </div>
+                    <div style={{ fontSize: '11px', fontFamily: 'monospace', color: '#475569', marginTop: '5px' }}>
+                      {formattedDate} • {formattedTime}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Customer Particulars */}
-              <div className="grid grid-cols-2 gap-4 my-4 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Billed To (Customer):</span>
-                  <div className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                    <span>{sale.customerName}</span>
-                    {customerCode && (
-                      <span className="px-1.5 py-0.2 bg-slate-200 text-slate-800 rounded text-[10px] font-mono font-bold">
-                        {customerCode}
+                {/* Bordered 2-Column Customer & Invoice Details Grid */}
+                <table className="ent-meta-table">
+                  <tbody>
+                    <tr>
+                      <td style={{ width: '56%' }}>
+                        <span style={{ fontWeight: 600, color: '#475569', display: 'inline-block', minWidth: '100px' }}>
+                          Customer Name:
+                        </span>
+                        <span style={{ fontWeight: 800, color: '#0f172a', fontSize: '13px' }}>
+                          {sale.customerName}
+                        </span>
+                        {customerCode && (
+                          <span
+                            style={{
+                              marginLeft: '8px',
+                              padding: '1px 6px',
+                              backgroundColor: '#e2e8f0',
+                              borderRadius: '4px',
+                              fontSize: '10px',
+                              fontFamily: 'monospace',
+                              fontWeight: 700
+                            }}
+                          >
+                            {customerCode}
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ width: '44%', backgroundColor: '#ecfdf5', textAlign: 'center' }}>
+                        <span
+                          style={{
+                            fontWeight: 900,
+                            color: '#064e3b',
+                            fontSize: '13px',
+                            letterSpacing: '0.1em',
+                            textTransform: 'uppercase'
+                          }}
+                        >
+                          {isDueSale ? 'CREDIT / DUE INVOICE' : 'TAX / CASH INVOICE'}
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <span style={{ fontWeight: 600, color: '#475569', display: 'inline-block', minWidth: '100px' }}>
+                          Mobile Number:
+                        </span>
+                        <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#0f172a' }}>
+                          {sale.customerMobile || '—'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontWeight: 600, color: '#475569' }}>Invoice No.:</span>
+                          <span style={{ fontFamily: 'monospace', fontWeight: 800, color: '#0f172a' }}>{sale.invoiceNumber}</span>
+                        </div>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        <span style={{ fontWeight: 600, color: '#475569', display: 'inline-block', minWidth: '100px' }}>
+                          Billed By:
+                        </span>
+                        <span style={{ fontWeight: 600, color: '#0f172a' }}>
+                          {sale.recordedBy?.name || 'Staff'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span style={{ fontWeight: 600, color: '#475569' }}>Payment Mode:</span>
+                          <span style={{ fontWeight: 800, color: '#065f46', textTransform: 'uppercase' }}>
+                            {isDueSale ? 'CREDIT (বাকি)' : (sale.paymentMethod || 'CASH')}
+                            {sale.onlineDetails?.utrNumber ? ` • UTR: ${sale.onlineDetails.utrNumber}` : ''}
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {/* Formal Bordered Particulars Table (Minimum 9 rows for crisp A4 appearance) */}
+                <table className="ent-items-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: '46px', textAlign: 'center' }}>Sl.</th>
+                      <th style={{ textAlign: 'left' }}>Item / Particulars Description</th>
+                      <th style={{ width: '125px', textAlign: 'center' }}>Qty &amp; Unit</th>
+                      <th style={{ width: '105px', textAlign: 'right' }}>Rate (₹)</th>
+                      <th style={{ width: '125px', textAlign: 'right' }}>Amount (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((it, idx) => (
+                      <tr key={idx} style={{ borderBottom: '1px dotted #94a3b8', height: '31px' }}>
+                        <td style={{ textAlign: 'center', fontFamily: 'monospace', color: '#475569' }}>{idx + 1}</td>
+                        <td style={{ fontWeight: 700, color: '#0f172a' }}>
+                          <span>{it.categoryName}</span>
+                          {it.baseQuantity && it.baseUnit && it.unit !== it.baseUnit && (
+                            <span style={{ fontSize: '10px', color: '#475569', fontWeight: 500, marginLeft: '6px' }}>
+                              (Stock eq: {Number(it.baseQuantity).toLocaleString('en-IN')} {it.baseUnit})
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ textAlign: 'center', fontWeight: 700, color: '#0f172a' }}>
+                          {Number(it.quantity || 0).toLocaleString('en-IN')} {it.unit}
+                        </td>
+                        <td style={{ textAlign: 'right', fontFamily: 'monospace', color: '#1e293b' }}>
+                          ₹{Number(it.sellingRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 800, color: '#0f172a' }}>
+                          ₹{Number(it.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                      </tr>
+                    ))}
+
+                    {a4FillerRows.map((_, fIdx) => (
+                      <tr key={'fill-' + fIdx} style={{ borderBottom: '1px dotted #cbd5e1', height: '28px' }}>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                        <td>&nbsp;</td>
+                      </tr>
+                    ))}
+
+                    {/* Grand Total Row inside Table */}
+                    <tr style={{ borderTop: '1.5px solid #0f5132', backgroundColor: '#ecfdf5' }}>
+                      <td colSpan={2} style={{ fontWeight: 700, color: '#064e3b' }}>
+                        Total Items: {items.length} (Total Qty: {Number(totalQty || 0).toLocaleString('en-IN')})
+                      </td>
+                      <td colSpan={2} style={{ textAlign: 'right', fontWeight: 800, fontSize: '13px', color: '#064e3b' }}>
+                        GRAND TOTAL
+                      </td>
+                      <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 900, fontSize: '14px', color: '#064e3b' }}>
+                        ₹{Number(sale.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {/* Rupees in Words */}
+                <div
+                  style={{
+                    borderLeft: '1px solid #0f5132',
+                    borderRight: '1px solid #0f5132',
+                    borderBottom: '1px solid #0f5132',
+                    padding: '8px 12px',
+                    backgroundColor: '#FFFFFF',
+                    fontSize: '12px'
+                  }}
+                >
+                  <span style={{ fontWeight: 600, color: '#475569', marginRight: '8px' }}>Rupees in words:</span>
+                  <span style={{ fontWeight: 800, fontStyle: 'italic', color: '#0f172a' }}>
+                    {numberToWordsClean(sale.totalAmount || 0)}
+                  </span>
+                </div>
+
+                {/* Payment Summary & Notes Row */}
+                <div
+                  style={{
+                    marginTop: '12px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: '16px'
+                  }}
+                >
+                  <div style={{ flex: 1, fontSize: '11px', color: '#475569' }}>
+                    {sale.notes && (
+                      <div
+                        style={{
+                          padding: '8px 10px',
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '6px',
+                          marginBottom: '6px'
+                        }}
+                      >
+                        <strong style={{ color: '#0f172a' }}>Remarks / Note:</strong> {sale.notes}
+                      </div>
+                    )}
+                    <div style={{ lineHeight: 1.5 }}>
+                      <div>1. Goods once sold will not be taken back without original invoice.</div>
+                      <div>2. All disputes subject to South 24 Parganas Jurisdiction only.</div>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      width: '270px',
+                      border: '1px solid #0f5132',
+                      borderRadius: '6px',
+                      padding: '10px 12px',
+                      backgroundColor: '#f8fafc',
+                      fontSize: '12px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
+                      <span style={{ color: '#475569', fontWeight: 600 }}>Bill Subtotal:</span>
+                      <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>
+                        ₹{Number(sale.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px', color: '#047857', fontWeight: 700 }}>
+                      <span>Amount Paid:</span>
+                      <span style={{ fontFamily: 'monospace' }}>
+                        ₹{Number(sale.amountPaid || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </span>
+                    </div>
+                    {(sale.dueAmount || 0) > 0 ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          backgroundColor: '#ffe4e6',
+                          color: '#9f1239',
+                          padding: '5px 8px',
+                          borderRadius: '4px',
+                          border: '1px solid #fecdd3',
+                          fontWeight: 800,
+                          marginTop: '4px'
+                        }}
+                      >
+                        <span>Invoice Due (বাকি):</span>
+                        <span style={{ fontFamily: 'monospace' }}>
+                          ₹{Number(sale.dueAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    ) : isDueSale ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          backgroundColor: '#d1fae5',
+                          color: '#065f46',
+                          padding: '5px 8px',
+                          borderRadius: '4px',
+                          fontWeight: 800,
+                          marginTop: '4px'
+                        }}
+                      >
+                        <span>Due Status:</span>
+                        <span>{isBengali ? 'বাকি পরিশোধিত' : 'Settled'}</span>
+                      </div>
+                    ) : null}
+                    {customerDueBalance !== null && customerDueBalance !== undefined && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          borderTop: '1px dashed #94a3b8',
+                          paddingTop: '6px',
+                          marginTop: '6px',
+                          fontWeight: 800,
+                          color: '#0f172a'
+                        }}
+                      >
+                        <span>Total Khata Due:</span>
+                        <span style={{ fontFamily: 'monospace' }}>
+                          ₹{Number(customerDueBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
                     )}
                   </div>
-                  {customerCode && (
-                    <div className="text-slate-700 font-mono text-xs mt-0.5">
-                      <span className="text-slate-500 font-sans font-medium">Customer ID:</span> <span className="font-bold">{customerCode}</span>
-                    </div>
-                  )}
-                  {sale.customerMobile && (
-                    <div className="text-slate-600 font-mono mt-0.5">Mobile: {sale.customerMobile}</div>
-                  )}
-                </div>
-                <div className="text-right">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Billing Information:</span>
-                  <div className="text-slate-700">Billed By: <span className="font-bold">{sale.recordedBy?.name || 'Staff'}</span></div>
-                  <div className="text-slate-700">Payment: <span className="font-bold uppercase text-brand-700">{isDueSale ? 'DUE (বাকি)' : (sale.paymentMethod || 'CASH')}</span></div>
                 </div>
               </div>
 
-              {/* Itemized Table */}
-              <table className="w-full text-left text-xs border-collapse border border-slate-200 my-4">
-                <thead className="bg-slate-100 text-slate-700 uppercase font-bold">
-                  <tr className="border-b border-slate-300">
-                    <th className="p-2.5">#</th>
-                    <th className="p-2.5">Item Description</th>
-                    <th className="p-2.5 text-center">Quantity</th>
-                    <th className="p-2.5 text-right">Rate (₹)</th>
-                    <th className="p-2.5 text-right">Amount (₹)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {items.map((it, idx) => (
-                    <tr key={idx}>
-                      <td className="p-2.5 text-slate-400 font-mono">{idx + 1}</td>
-                      <td className="p-2.5 font-bold text-slate-900">{it.categoryName}</td>
-                      <td className="p-2.5 text-center font-semibold">{Number(it.quantity || 0).toLocaleString('en-IN')} {it.unit}</td>
-                      <td className="p-2.5 text-right font-mono">₹{Number(it.sellingRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                      <td className="p-2.5 text-right font-bold font-mono">₹{Number(it.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {/* Summary Calculations */}
-              <div className="flex justify-end my-4">
-                <div className="w-64 space-y-1.5 text-xs">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Subtotal:</span>
-                    <span className="font-mono font-bold">₹{sale.totalAmount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+              {/* Bottom 3-Column Signatures & UPI QR Code */}
+              <div style={{ marginTop: '28px', borderTop: '1.5px solid #cbd5e1', paddingTop: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px' }}>
+                  <div style={{ width: '32%', textAlign: 'center' }}>
+                    {sale.offlineDetails?.signatureData ? (
+                      <div>
+                        <img
+                          src={sale.offlineDetails.signatureData}
+                          alt="Customer Signature"
+                          style={{ height: '48px', margin: '0 auto 4px auto', objectFit: 'contain' }}
+                        />
+                        <div style={{ borderTop: '1.5px solid #0f172a', paddingTop: '5px', fontWeight: 700, fontSize: '11px' }}>
+                          Customer Signature
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ paddingTop: '42px', borderTop: '1.5px solid #0f172a', fontWeight: 700, fontSize: '11px', color: '#334155' }}>
+                        Customer Signature / গ্রাহকের স্বাক্ষর
+                      </div>
+                    )}
                   </div>
-                  <div className="flex justify-between text-slate-900 font-extrabold text-sm border-t border-slate-300 pt-1">
-                    <span>Total Amount:</span>
-                    <span className="font-mono">₹{sale.totalAmount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+
+                  <div style={{ width: '32%', textAlign: 'center' }}>
+                    <img
+                      src={upiQrUrl}
+                      crossOrigin="anonymous"
+                      alt="UPI Scan & Pay"
+                      style={{
+                        width: '68px',
+                        height: '68px',
+                        border: '1px solid #cbd5e1',
+                        padding: '2px',
+                        borderRadius: '4px',
+                        backgroundColor: '#FFFFFF',
+                        margin: '0 auto',
+                        display: 'block'
+                      }}
+                    />
+                    <div style={{ fontSize: '8px', fontWeight: 800, color: '#334155', marginTop: '3px', textTransform: 'uppercase' }}>
+                      Scan &amp; Pay via UPI
+                    </div>
+                    <div style={{ fontSize: '8.5px', fontFamily: 'monospace', color: '#475569' }}>{upiId}</div>
+                    <div style={{ fontSize: '9.5px', fontFamily: 'monospace', fontWeight: 900, color: '#0f172a' }}>
+                      ₹{upiPayable.toLocaleString('en-IN')}
+                    </div>
                   </div>
-                  <div className="flex justify-between text-emerald-700 font-bold">
-                    <span>Amount Paid:</span>
-                    <span className="font-mono">₹{sale.amountPaid?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+
+                  <div style={{ width: '32%', textAlign: 'center' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 700, color: '#064e3b', marginBottom: '30px' }}>
+                      For Ma Bishalaxmi Enterprise
+                    </div>
+                    <div style={{ borderTop: '1.5px solid #0f172a', paddingTop: '5px', fontWeight: 700, fontSize: '11px', color: '#0f172a' }}>
+                      Authorized Signatory
+                    </div>
                   </div>
-                  {(sale.dueAmount || 0) > 0 ? (
-                    <div className="flex justify-between text-rose-700 font-bold text-sm bg-rose-50 p-2 rounded border border-rose-200">
-                      <span>Due Balance (বাকি):</span>
-                      <span className="font-mono">₹{Number(sale.dueAmount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                    </div>
-                  ) : isDueSale ? (
-                    <div className="flex justify-between text-emerald-800 font-bold text-xs bg-emerald-50 p-2 rounded border border-emerald-200">
-                      <span>Due Status:</span>
-                      <span>{isBengali ? 'বাকি সম্পূর্ণরূপে পরিশোধিত' : 'Due Settled (Fully Paid)'}</span>
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-
-              {/* Signatures & Footer */}
-              <div className="grid grid-cols-3 gap-4 items-end pt-8 border-t border-slate-200 mt-6">
-                <div>
-                  {sale.offlineDetails?.signatureData ? (
-                    <div>
-                      <img src={sale.offlineDetails.signatureData} alt="Signature" className="h-12 object-contain" />
-                      <div className="border-t border-slate-300 text-[10px] text-slate-500 mt-1">Customer Digital Signature</div>
-                    </div>
-                  ) : (
-                    <div className="pt-10 border-t border-slate-400 text-center text-[10px] text-slate-500">
-                      Customer Signature / গ্রাহকের স্বাক্ষর
-                    </div>
-                  )}
                 </div>
 
-                {/* Center UPI QR Code */}
-                <div className="flex flex-col items-center justify-center text-center">
-                  <img
-                    src={upiQrUrl}
-                    alt="UPI Scan & Pay"
-                    className="w-16 h-16 border border-slate-200 p-0.5 rounded bg-white shadow-2xs"
-                  />
-                  <span className="text-[8px] font-bold text-slate-600 mt-0.5 uppercase tracking-wider">UPI Instant Pay</span>
-                  <span className="text-[8px] font-mono text-slate-600">{upiId}</span>
-                  <span className="text-[9px] font-mono font-black text-slate-900">₹{upiPayable.toLocaleString('en-IN')}</span>
+                <div style={{ textAlign: 'center', fontSize: '10px', color: '#64748b', marginTop: '14px', paddingTop: '8px', borderTop: '1px solid #e2e8f0' }}>
+                  Thank you for doing business with Ma Bishalaxmi Enterprise • ধন্যবাদ! আবার আসবেন।
                 </div>
-
-                <div className="pt-10 border-t border-slate-400 text-center text-[10px] text-slate-500">
-                  Authorized Signatory / Ma Bishalaxmi Enterprise
-                </div>
-              </div>
-
-              <div className="text-center text-[10px] text-slate-400 mt-6 border-t border-slate-100 pt-2">
-                Thank you for your business! • ধন্যবাদ!
               </div>
             </div>
           )}

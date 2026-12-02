@@ -15,6 +15,7 @@ import {
   User,
   RefreshCw,
   Trash2,
+  Edit2,
   Layers,
   Receipt,
   Printer
@@ -54,11 +55,15 @@ const SalesPage = () => {
 
   // Modals
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingSale, setEditingSale] = useState(null);
   const [selectedSale, setSelectedSale] = useState(null);
   const [printingSale, setPrintingSale] = useState(null);
   const [cancellingSale, setCancellingSale] = useState(null);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelLoading, setCancelLoading] = useState(false);
+  const [deletingSale, setDeletingSale] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // Form states
   const [customerSelectionType, setCustomerSelectionType] = useState('EXISTING'); // 'EXISTING', 'NEW', 'WALKIN'
@@ -100,11 +105,34 @@ const SalesPage = () => {
   const numCreditPaid = Number(creditPaidNow || 0);
   const calculatedDue = paymentType === 'CREDIT' ? Math.max(0, Number((calculatedGrandTotal - numCreditPaid).toFixed(2))) : 0;
 
-  // Check if any cart row has insufficient stock
+  // Helper to compute available stock for a category, adding back qty held by the sale being edited
+  const getEffectiveAvailableStock = (cat) => {
+    if (!cat) return 0;
+    let available = Number(cat.currentStock || 0);
+    if (editingSale && editingSale.status !== 'CANCELLED') {
+      const oldItems =
+        editingSale.items && editingSale.items.length > 0
+          ? editingSale.items
+          : [{ categoryId: editingSale.categoryId, quantity: editingSale.quantity, baseQuantity: editingSale.quantity }];
+      for (const oldIt of oldItems) {
+        const oldCatId = typeof oldIt.categoryId === 'object' ? oldIt.categoryId?._id : oldIt.categoryId;
+        if (String(oldCatId) === String(cat._id)) {
+          available += Number(oldIt.baseQuantity || oldIt.quantity || 0);
+        }
+      }
+    }
+    return Number(available.toFixed(3));
+  };
+
+  // Check if any cart row has insufficient stock (respecting dual-unit conversion & edit mode)
   const hasInsufficientStock = cartItems.some((it) => {
     if (!it.categoryId || !it.quantity) return false;
     const cat = categories.find((c) => c._id === it.categoryId);
-    return cat ? Number(it.quantity) > Number(cat.currentStock || 0) : false;
+    if (!cat) return false;
+    const txUnit = it.unit || cat.unit;
+    const factor = txUnit !== cat.unit ? (Number(it.conversionFactor) > 0 ? Number(it.conversionFactor) : 1) : 1;
+    const baseQty = Number((Number(it.quantity) * factor).toFixed(3));
+    return baseQty > getEffectiveAvailableStock(cat);
   });
 
   const fetchSales = async () => {
@@ -149,6 +177,7 @@ const SalesPage = () => {
   }, [search, startDate, endDate, paymentTypeFilter]);
 
   const handleOpenAddModal = () => {
+    setEditingSale(null);
     setCustomerSelectionType('EXISTING');
     setCustomerSearch('');
     setSelectedCustomerId('');
@@ -157,8 +186,16 @@ const SalesPage = () => {
     setSalesDate(new Date().toISOString().split('T')[0]);
 
     // Initial item row
+    const firstCat = categories[0];
     setCartItems([
-      { id: Date.now(), categoryId: categories[0]?._id || '', quantity: '', sellingRate: '' }
+      {
+        id: Date.now(),
+        categoryId: firstCat?._id || '',
+        quantity: '',
+        unit: firstCat?.unit || 'Bag',
+        conversionFactor: 1,
+        sellingRate: ''
+      }
     ]);
 
     setPaymentType('INSTANT');
@@ -173,11 +210,81 @@ const SalesPage = () => {
     setIsAddModalOpen(true);
   };
 
+  const handleOpenEditModal = (s) => {
+    setEditingSale(s);
+    const custId = typeof s.customerId === 'object' ? s.customerId?._id : s.customerId;
+    if (custId) {
+      setCustomerSelectionType('EXISTING');
+      setSelectedCustomerId(custId);
+      setCustomCustomerName('');
+      setCustomCustomerMobile('');
+    } else if (s.customerName && !s.customerName.toLowerCase().includes('walk-in') && s.customerName !== 'সাধারণ নগদ গ্রাহক') {
+      setCustomerSelectionType('NEW');
+      setSelectedCustomerId('');
+      setCustomCustomerName(s.customerName || '');
+      setCustomCustomerMobile(s.customerMobile || '');
+    } else {
+      setCustomerSelectionType('WALKIN');
+      setSelectedCustomerId('');
+      setCustomCustomerName('');
+      setCustomCustomerMobile('');
+    }
+    setCustomerSearch('');
+    setSalesDate(s.salesDate ? new Date(s.salesDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]);
+
+    const rawItems =
+      s.items && s.items.length > 0
+        ? s.items
+        : [{ categoryId: s.categoryId, quantity: s.quantity, unit: s.unit, baseQuantity: s.quantity, sellingRate: s.sellingRate }];
+
+    setCartItems(
+      rawItems.map((it, idx) => {
+        const catId = typeof it.categoryId === 'object' ? it.categoryId?._id : it.categoryId;
+        const cat = categories.find((c) => c._id === catId);
+        const baseUnit = it.baseUnit || cat?.unit || it.unit;
+        const txUnit = it.unit || baseUnit || 'Bag';
+        const qtyVal = Number(it.quantity || 0);
+        const baseQtyVal = Number(it.baseQuantity || qtyVal);
+        const derivedFactor =
+          txUnit !== baseUnit && qtyVal > 0 && baseQtyVal > 0
+            ? Number((baseQtyVal / qtyVal).toFixed(3))
+            : 1;
+        return {
+          id: Date.now() + idx,
+          categoryId: catId || '',
+          quantity: String(it.quantity ?? ''),
+          unit: txUnit,
+          conversionFactor: derivedFactor,
+          sellingRate: String(it.sellingRate ?? '')
+        };
+      })
+    );
+
+    setPaymentType(s.paymentType || 'INSTANT');
+    setInstantMethod(s.paymentMethod === 'ONLINE' ? 'ONLINE' : 'CASH');
+    setUtrNumber(s.onlineDetails?.utrNumber || '');
+    setReceivedBy(s.offlineDetails?.receivedBy || user?.name || '');
+    setSignatureData(s.offlineDetails?.signatureData || '');
+    setCreditPaidNow(s.paymentType === 'CREDIT' ? String(s.amountPaid ?? '') : '');
+    setCreditDueDate(s.dueDate ? new Date(s.dueDate).toISOString().split('T')[0] : '');
+    setNotes(s.notes || '');
+    setFormError('');
+    setIsAddModalOpen(true);
+  };
+
   // Cart operations
   const handleAddCartRow = () => {
+    const firstCat = categories[0];
     setCartItems((prev) => [
       ...prev,
-      { id: Date.now(), categoryId: categories[0]?._id || '', quantity: '', sellingRate: '' }
+      {
+        id: Date.now(),
+        categoryId: firstCat?._id || '',
+        quantity: '',
+        unit: firstCat?.unit || 'Bag',
+        conversionFactor: 1,
+        sellingRate: ''
+      }
     ]);
   };
 
@@ -186,9 +293,40 @@ const SalesPage = () => {
     setCartItems((prev) => prev.filter((r) => r.id !== rowId));
   };
 
+  const getSelectableUnits = (cat) => {
+    if (!cat) return ['Bag'];
+    const units = [cat.unit];
+    if (cat.secondaryUnit && !units.includes(cat.secondaryUnit)) units.push(cat.secondaryUnit);
+    if (cat.unit === 'CFT' || cat.unit === 'Bag' || cat.secondaryUnit === 'CFT' || cat.secondaryUnit === 'Bag') {
+      if (!units.includes('Bag')) units.push('Bag');
+      if (!units.includes('CFT')) units.push('CFT');
+    }
+    return units;
+  };
+
   const handleUpdateCartRow = (rowId, field, value) => {
     setCartItems((prev) =>
-      prev.map((r) => (r.id === rowId ? { ...r, [field]: value } : r))
+      prev.map((r) => {
+        if (r.id !== rowId) return r;
+        if (field === 'categoryId') {
+          const cat = categories.find((c) => c._id === value);
+          return {
+            ...r,
+            categoryId: value,
+            unit: cat?.unit || 'Bag',
+            conversionFactor: 1
+          };
+        }
+        if (field === 'unit') {
+          const cat = categories.find((c) => c._id === r.categoryId);
+          let nextFactor = 1;
+          if (cat && value !== cat.unit) {
+            nextFactor = cat.secondaryUnit === value && Number(cat.conversionFactor) > 0 ? cat.conversionFactor : 1;
+          }
+          return { ...r, unit: value, conversionFactor: nextFactor };
+        }
+        return { ...r, [field]: value };
+      })
     );
   };
 
@@ -219,11 +357,19 @@ const SalesPage = () => {
         return;
       }
       const cat = categories.find((c) => c._id === it.categoryId);
-      if (cat && qty > (cat.currentStock || 0)) {
+      const txUnit = it.unit || cat?.unit;
+      const factor = cat && txUnit !== cat.unit ? (Number(it.conversionFactor) > 0 ? Number(it.conversionFactor) : 0) : 1;
+      if (cat && txUnit !== cat.unit && factor <= 0) {
+        setFormError(i18n.language === 'bn' ? `পণ্য #${i + 1} এর সঠিক কনভার্শন রেট দিন` : `Enter valid conversion factor for item #${i + 1}`);
+        return;
+      }
+      const baseQty = Number((qty * factor).toFixed(3));
+      const availableStock = getEffectiveAvailableStock(cat);
+      if (cat && baseQty > availableStock) {
         setFormError(
           i18n.language === 'bn'
-            ? `'${cat.name}' এর স্টক ঘাটতি! উপলব্ধ স্টক: ${cat.currentStock} ${cat.unit}, বিক্রয়ের পরিমাণ: ${qty} ${cat.unit}`
-            : `Insufficient stock for '${cat.name}'. Available: ${cat.currentStock} ${cat.unit}, requested: ${qty} ${cat.unit}`
+            ? `'${cat.name}' এর স্টক ঘাটতি! উপলব্ধ স্টক: ${availableStock} ${cat.unit}, বিক্রয়ের পরিমাণ: ${qty} ${txUnit}${txUnit !== cat.unit ? ` (${baseQty} ${cat.unit})` : ''}`
+            : `Insufficient stock for '${cat.name}'. Available: ${availableStock} ${cat.unit}, requested: ${qty} ${txUnit}${txUnit !== cat.unit ? ` (${baseQty} ${cat.unit})` : ''}`
         );
         return;
       }
@@ -261,11 +407,17 @@ const SalesPage = () => {
     try {
       setFormLoading(true);
 
-      const itemsPayload = cartItems.map((it) => ({
-        categoryId: it.categoryId,
-        quantity: Number(it.quantity),
-        sellingRate: Number(it.sellingRate)
-      }));
+      const itemsPayload = cartItems.map((it) => {
+        const cat = categories.find((c) => c._id === it.categoryId);
+        const txUnit = it.unit || cat?.unit;
+        return {
+          categoryId: it.categoryId,
+          quantity: Number(it.quantity),
+          unit: txUnit,
+          conversionFactor: cat && txUnit !== cat.unit ? Number(it.conversionFactor) || 1 : 1,
+          sellingRate: Number(it.sellingRate)
+        };
+      });
 
       const payload = {
         items: itemsPayload,
@@ -294,19 +446,38 @@ const SalesPage = () => {
         notes: notes.trim()
       };
 
-      const res = await saleService.createSale(payload);
+      const res = editingSale
+        ? await saleService.updateSale(editingSale._id, payload)
+        : await saleService.createSale(payload);
       if (res.success) {
         setIsAddModalOpen(false);
+        setEditingSale(null);
         fetchSales();
         fetchDependencies(); // Refresh category stocks & customer balance
-        if (res.data?.sale) {
+        if (res.data?.sale && !editingSale) {
           setPrintingSale(res.data.sale);
         }
       }
     } catch (err) {
-      setFormError(err.message || 'Failed to record sale');
+      setFormError(err.message || (editingSale ? 'Failed to update sale' : 'Failed to record sale'));
     } finally {
       setFormLoading(false);
+    }
+  };
+
+  const handleDeleteSale = async () => {
+    if (!deletingSale) return;
+    try {
+      setDeleteLoading(true);
+      setDeleteError('');
+      await saleService.deleteSale(deletingSale._id);
+      setDeletingSale(null);
+      fetchSales();
+      fetchDependencies();
+    } catch (err) {
+      setDeleteError(err.message || 'Failed to delete sale');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -553,14 +724,37 @@ const SalesPage = () => {
                           >
                             <Eye className="w-4 h-4" />
                           </button>
+                          {canRecord && !isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(s)}
+                              className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition-colors"
+                              title={i18n.language === 'bn' ? 'বিল এডিট করুন' : 'Edit Sale Invoice'}
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                          )}
                           {isAdmin && !isCancelled && (
                             <button
                               type="button"
                               onClick={() => setCancellingSale(s)}
-                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors"
+                              className="p-1.5 rounded-lg text-amber-600 hover:bg-amber-50 transition-colors"
                               title="Cancel & Restore Stock"
                             >
                               <RotateCcw className="w-4 h-4" />
+                            </button>
+                          )}
+                          {canRecord && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteError('');
+                                setDeletingSale(s);
+                              }}
+                              className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 transition-colors"
+                              title={i18n.language === 'bn' ? 'বিল ডিলিট করুন' : 'Delete Sale Invoice'}
+                            >
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           )}
                         </div>
@@ -574,11 +768,18 @@ const SalesPage = () => {
         </div>
       </Card>
 
-      {/* Record Sale Modal with Multi-Category Support */}
+      {/* Record / Edit Sale Modal with Multi-Category Support */}
       <Modal
         isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        title={i18n.language === 'bn' ? 'নতুন বিক্রয় বিল ও পেমেন্ট এন্ট্রি' : 'Record Sale Transaction'}
+        onClose={() => {
+          setIsAddModalOpen(false);
+          setEditingSale(null);
+        }}
+        title={
+          editingSale
+            ? (i18n.language === 'bn' ? `বিক্রয় বিল সম্পাদনা — ${editingSale.invoiceNumber}` : `Edit Sale Invoice — ${editingSale.invoiceNumber}`)
+            : (i18n.language === 'bn' ? 'নতুন বিক্রয় বিল ও পেমেন্ট এন্ট্রি' : 'Record Sale Transaction')
+        }
       >
         <form onSubmit={handleCreateSale} className="space-y-4 max-h-[82vh] overflow-y-auto pr-1">
           {formError && (
@@ -746,12 +947,16 @@ const SalesPage = () => {
             <div className="space-y-3">
               {cartItems.map((item, index) => {
                 const cat = categories.find((c) => c._id === item.categoryId);
-                const stock = cat ? cat.currentStock || 0 : 0;
-                const unit = cat ? cat.unit : 'Unit';
+                const stock = cat ? getEffectiveAvailableStock(cat) : 0;
+                const baseUnit = cat ? cat.unit : 'Unit';
+                const txUnit = item.unit || baseUnit;
+                const selectableUnits = getSelectableUnits(cat);
+                const factor = cat && txUnit !== baseUnit ? (Number(item.conversionFactor) > 0 ? Number(item.conversionFactor) : 1) : 1;
                 const rowQty = Number(item.quantity || 0);
+                const baseQty = Number((rowQty * factor).toFixed(3));
                 const rowRate = Number(item.sellingRate || 0);
                 const rowTotal = Number((rowQty * rowRate).toFixed(2));
-                const isOverStock = cat && rowQty > stock;
+                const isOverStock = cat && baseQty > stock;
 
                 return (
                   <div
@@ -778,7 +983,7 @@ const SalesPage = () => {
 
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
                       {/* Category Selection */}
-                      <div className="sm:col-span-5">
+                      <div className="sm:col-span-4">
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
                           {i18n.language === 'bn' ? 'ক্যাটাগরি *' : 'Category *'}
                         </label>
@@ -790,21 +995,21 @@ const SalesPage = () => {
                         >
                           {categories.map((c) => (
                             <option key={c._id} value={c._id}>
-                              {c.name} ({c.unit}) — {i18n.language === 'bn' ? 'স্টক:' : 'Stock:'} {c.currentStock} {c.unit}
+                              {c.name} ({c.unit}{c.secondaryUnit ? ` / ${c.secondaryUnit}` : ''}) — {i18n.language === 'bn' ? 'স্টক:' : 'Stock:'} {c.currentStock} {c.unit}
                             </option>
                           ))}
                         </select>
                       </div>
 
                       {/* Quantity */}
-                      <div className="sm:col-span-3">
+                      <div className="sm:col-span-2">
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          {i18n.language === 'bn' ? 'পরিমাণ *' : 'Quantity *'} ({unit})
+                          {i18n.language === 'bn' ? 'পরিমাণ *' : 'Qty *'} ({txUnit})
                         </label>
                         <input
                           type="number"
                           step="any"
-                          min="0.01"
+                          min="0.001"
                           placeholder="e.g. 10"
                           value={item.quantity}
                           onChange={(e) => handleUpdateCartRow(item.id, 'quantity', e.target.value)}
@@ -815,10 +1020,28 @@ const SalesPage = () => {
                         />
                       </div>
 
+                      {/* Unit Selection */}
+                      <div className="sm:col-span-2">
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          {i18n.language === 'bn' ? 'ইউনিট' : 'Unit'}
+                        </label>
+                        <select
+                          value={txUnit}
+                          onChange={(e) => handleUpdateCartRow(item.id, 'unit', e.target.value)}
+                          className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-500 font-semibold"
+                        >
+                          {selectableUnits.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
                       {/* Selling Rate */}
                       <div className="sm:col-span-2">
                         <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          {i18n.language === 'bn' ? 'দর (₹) *' : 'Rate (₹) *'}
+                          {i18n.language === 'bn' ? `দর (₹/${txUnit}) *` : `Rate (₹/${txUnit}) *`}
                         </label>
                         <input
                           type="number"
@@ -839,14 +1062,42 @@ const SalesPage = () => {
                       </div>
                     </div>
 
+                    {/* Dual-Unit Conversion Row */}
+                    {cat && txUnit !== baseUnit && (
+                      <div className="mt-2.5 pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 bg-blue-50/60 px-2.5 py-1.5 rounded-md border border-blue-100">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-semibold text-blue-900">
+                            {i18n.language === 'bn'
+                              ? `১ ${txUnit} = কত ${baseUnit}:`
+                              : `1 ${txUnit} =`}
+                          </span>
+                          <input
+                            type="number"
+                            step="any"
+                            min="0.001"
+                            value={item.conversionFactor ?? 1}
+                            onChange={(e) => handleUpdateCartRow(item.id, 'conversionFactor', e.target.value)}
+                            className="w-20 px-2 py-1 text-xs bg-white border border-blue-300 rounded font-semibold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            required
+                          />
+                          {!i18n.language?.startsWith('bn') && (
+                            <span className="text-[11px] font-semibold text-blue-900">{baseUnit}</span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-bold text-blue-950">
+                          {i18n.language === 'bn' ? 'স্টক থেকে কমবে:' : 'Stock Deducted:'} {baseQty} {baseUnit}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Stock Alert info */}
                     {isOverStock && (
                       <div className="mt-2 text-[11px] text-rose-700 font-semibold flex items-center gap-1">
                         <AlertCircle className="w-3 h-3" />
                         <span>
                           {i18n.language === 'bn'
-                            ? `স্টক ঘাটতি! উপলব্ধ স্টক মাত্র ${stock} ${unit}`
-                            : `Stock exceeded! Only ${stock} ${unit} available in store`}
+                            ? `স্টক ঘাটতি! উপলব্ধ স্টক মাত্র ${stock} ${baseUnit}`
+                            : `Stock exceeded! Only ${stock} ${baseUnit} available in store`}
                         </span>
                       </div>
                     )}
@@ -1014,11 +1265,20 @@ const SalesPage = () => {
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => setIsAddModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setIsAddModalOpen(false);
+                setEditingSale(null);
+              }}
+            >
               {i18n.language === 'bn' ? 'বাতিল' : 'Cancel'}
             </Button>
             <Button type="submit" variant="primary" loading={formLoading} disabled={hasInsufficientStock}>
-              {i18n.language === 'bn' ? 'বিক্রয় ও বিল সম্পূর্ণ করুন' : 'Confirm Sale & Deduct Stock'}
+              {editingSale
+                ? (i18n.language === 'bn' ? 'বিক্রয় বিল আপডেট করুন' : 'Update Sale Invoice')
+                : (i18n.language === 'bn' ? 'বিক্রয় ও বিল সম্পূর্ণ করুন' : 'Confirm Sale & Deduct Stock')}
             </Button>
           </div>
         </form>
@@ -1184,6 +1444,47 @@ const SalesPage = () => {
               </Button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Delete Sale Confirmation Modal */}
+      {deletingSale && (
+        <Modal
+          isOpen={Boolean(deletingSale)}
+          onClose={() => !deleteLoading && setDeletingSale(null)}
+          title={i18n.language === 'bn' ? 'বিক্রয় বিল ডিলিট নিশ্চিত করুন' : 'Delete Sale Invoice'}
+        >
+          <div className="space-y-4">
+            {deleteError && (
+              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-900 rounded-lg text-xs leading-relaxed space-y-1">
+              <div>
+                {i18n.language === 'bn'
+                  ? `আপনি কি নিশ্চিতভাবে ইনভয়েস "${deletingSale.invoiceNumber}" (${deletingSale.customerName} — ₹${Number(deletingSale.totalAmount || 0).toLocaleString('en-IN')}) স্থায়ীভাবে ডিলিট করতে চান?`
+                  : `Are you sure you want to permanently delete invoice "${deletingSale.invoiceNumber}" (${deletingSale.customerName} — ₹${Number(deletingSale.totalAmount || 0).toLocaleString('en-IN')})?`}
+              </div>
+              {deletingSale.status !== 'CANCELLED' && (
+                <div className="text-[11px] text-rose-700 font-medium">
+                  {i18n.language === 'bn'
+                    ? 'সংশ্লিষ্ট স্টক পুনরুদ্ধার হবে এবং গ্রাহকের খাতা ব্যালেন্স স্বয়ংক্রিয়ভাবে সমন্বয় হবে।'
+                    : 'Item stocks will be restored and customer khata balances will be adjusted automatically.'}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setDeletingSale(null)} disabled={deleteLoading}>
+                {i18n.language === 'bn' ? 'বাতিল' : 'Cancel'}
+              </Button>
+              <Button type="button" variant="danger" loading={deleteLoading} onClick={handleDeleteSale}>
+                {i18n.language === 'bn' ? 'হ্যাঁ, ডিলিট করুন' : 'Delete Sale'}
+              </Button>
+            </div>
+          </div>
         </Modal>
       )}
 

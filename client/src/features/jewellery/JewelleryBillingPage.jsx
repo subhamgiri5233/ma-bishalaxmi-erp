@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   Sparkles,
   Plus,
@@ -46,7 +46,10 @@ const ORNAMENT_TYPES = [
 const JewelleryBillingPage = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
   const isBengali = i18n.language === 'bn';
+  const editBillId = searchParams.get('edit') || '';
 
   // Live Daily Rates
   const [rates, setRates] = useState({
@@ -120,17 +123,106 @@ const JewelleryBillingPage = () => {
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
 
-  // Generated Bill for Print Modal
+  // Generated Bill for Print Modal & Edit state
+  const [editingBill, setEditingBill] = useState(null);
   const [generatedBill, setGeneratedBill] = useState(null);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Load daily rates and customers
+  const hydrateBillIntoForm = (bill) => {
+    if (!bill) return;
+    setEditingBill(bill);
+    if (bill.customerId) {
+      setCustomerSelectionType('EXISTING');
+      setSelectedCustomerId(typeof bill.customerId === 'object' ? bill.customerId._id : bill.customerId);
+    } else if (!bill.isWalkIn && bill.customerName) {
+      setCustomerSelectionType('NEW');
+      setNewCustomerName(bill.customerName || '');
+      setNewCustomerMobile(bill.customerMobile || '');
+      setNewCustomerVillage(bill.village || bill.address || '');
+    } else {
+      setCustomerSelectionType('WALKIN');
+      setNewCustomerName(bill.customerName || '');
+      setNewCustomerMobile(bill.customerMobile || '');
+      setNewCustomerVillage(bill.village || bill.address || '');
+    }
+
+    setCustomerPan(bill.customerPan || '');
+    setCustomerAadhaar(bill.customerAadhaar || '');
+    setBillDate(bill.billDate ? new Date(bill.billDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]);
+    setBillType(bill.billType || 'CASH_MEMO');
+    setApplyGst(Number(bill.taxRatePercentage || 0) > 0);
+    setDiscountAmount(bill.discountAmount ? String(bill.discountAmount) : '');
+    setInstantPaidAmount(bill.instantPaidAmount !== undefined ? String(bill.instantPaidAmount) : '');
+    setPaymentMethod(bill.paymentMethod || 'CASH');
+    setTransactionRef(bill.transactionRef || '');
+    setDueDate(bill.dueDate ? new Date(bill.dueDate).toISOString().split('T')[0] : '');
+    setNotes(bill.notes || '');
+
+    if (bill.oldGoldExchange?.hasExchange) {
+      setHasOldGold(true);
+      setOldGoldData({
+        description: bill.oldGoldExchange.description || '',
+        metalType: bill.oldGoldExchange.metalType || 'GOLD',
+        grossWeight: bill.oldGoldExchange.grossWeight ? String(bill.oldGoldExchange.grossWeight) : '',
+        meltingLossWeight: bill.oldGoldExchange.meltingLossWeight ? String(bill.oldGoldExchange.meltingLossWeight) : '',
+        purityPercentage: bill.oldGoldExchange.purityPercentage || 85,
+        ratePerGram: bill.oldGoldExchange.ratePerGram ? String(bill.oldGoldExchange.ratePerGram) : ''
+      });
+    } else {
+      setHasOldGold(false);
+    }
+
+    if (Array.isArray(bill.items) && bill.items.length > 0) {
+      setItems(
+        bill.items.map((it, idx) => ({
+          id: Date.now() + idx,
+          ornamentType: it.ornamentType || '',
+          metalType: it.metalType || 'GOLD',
+          purity: it.purity || '',
+          hsnCode: it.hsnCode || '7113',
+          hallmarkHUID: it.hallmarkHUID || '',
+          quantity: it.quantity || 1,
+          grossWeight: it.grossWeight ? String(it.grossWeight) : '',
+          stoneWeight: it.stoneWeight ? String(it.stoneWeight) : '',
+          metalRatePerGram: it.metalRatePerGram ? String(it.metalRatePerGram) : '',
+          makingChargeType: it.makingChargeType || 'PER_PIECE',
+          makingChargeRate: it.makingChargeRate !== undefined ? String(it.makingChargeRate) : '',
+          stoneCharge: it.stoneCharge ? String(it.stoneCharge) : ''
+        }))
+      );
+    }
+  };
+
+  // Load daily rates, customers, and optional edit bill
   useEffect(() => {
     fetchRates();
     fetchCustomers();
   }, []);
+
+  useEffect(() => {
+    const stateBill = location.state?.editBill;
+    if (stateBill && (!editBillId || stateBill._id === editBillId)) {
+      hydrateBillIntoForm(stateBill);
+      return;
+    }
+    if (editBillId) {
+      jewelleryService
+        .getBillById(editBillId)
+        .then((res) => {
+          if (res.success && res.data?.bill) {
+            hydrateBillIntoForm(res.data.bill);
+          }
+        })
+        .catch((err) => {
+          console.error('Failed to load bill for editing:', err);
+          setFormError('Failed to load selected invoice for editing');
+        });
+    } else {
+      setEditingBill(null);
+    }
+  }, [editBillId]);
 
   const fetchRates = async () => {
     try {
@@ -343,6 +435,7 @@ const JewelleryBillingPage = () => {
           purity: it.purity,
           hsnCode: it.hsnCode,
           hallmarkHUID: it.hallmarkHUID,
+          quantity: Number(it.quantity) || 1,
           grossWeight: Number(it.grossWeight),
           stoneWeight: Number(it.stoneWeight) || 0,
           netWeight: it.netWeight,
@@ -369,10 +462,18 @@ const JewelleryBillingPage = () => {
         notes
       };
 
-      const res = await jewelleryService.createBill(payload);
+      const res = editingBill
+        ? await jewelleryService.updateBill(editingBill._id, payload)
+        : await jewelleryService.createBill(payload);
+
       if (res.success && res.data?.bill) {
         setGeneratedBill(res.data.bill);
         setIsPrintModalOpen(true);
+
+        if (editingBill) {
+          setEditingBill(null);
+          navigate('/jewellery/billing', { replace: true });
+        }
 
         // Reset form
         setSelectedCustomerId('');
@@ -448,6 +549,25 @@ const JewelleryBillingPage = () => {
 
       {/* Main Billing Form */}
       <form onSubmit={handleGenerateBill} className="space-y-6">
+        {editingBill && (
+          <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs flex flex-wrap items-center justify-between gap-2 font-medium">
+            <div>
+              <span className="font-bold uppercase tracking-wider bg-blue-100 text-blue-800 px-2 py-0.5 rounded mr-2">
+                {isBengali ? 'এডিট মোড' : 'Editing Mode'}
+              </span>
+              {isBengali
+                ? `ইনভয়েস ${editingBill.billNumber} সম্পাদনা করছেন`
+                : `Updating Invoice ${editingBill.billNumber} — saving will recalculate bill totals and customer balance.`}
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/jewellery/invoices')}
+              className="px-2.5 py-1 rounded-lg border border-blue-300 bg-white text-blue-800 font-bold hover:bg-blue-100"
+            >
+              {isBengali ? 'বাতিল করুন' : 'Cancel Edit'}
+            </button>
+          </div>
+        )}
         {formError && (
           <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2 font-medium">
             <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
@@ -1221,7 +1341,9 @@ const JewelleryBillingPage = () => {
                 icon={Printer}
                 className="w-full bg-amber-600 hover:bg-amber-700 text-white font-extrabold shadow-md"
               >
-                {isBengali ? 'কম্পিউটারাইজড বিল তৈরি ও প্রিন্ট' : 'Generate & Print Bill'}
+                {editingBill
+                  ? (isBengali ? 'ইনভয়েস আপডেট ও প্রিন্ট' : 'Update & Print Bill')
+                  : (isBengali ? 'কম্পিউটারাইজড বিল তৈরি ও প্রিন্ট' : 'Generate & Print Bill')}
               </Button>
 
               <Button

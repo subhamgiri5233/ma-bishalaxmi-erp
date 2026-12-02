@@ -8,6 +8,8 @@ const createPurchaseSchema = z.object({
     invoiceRefNumber: z.string().trim().optional().default(''),
     categoryId: z.string({ required_error: 'Category is required' }).regex(/^[0-9a-fA-F]{24}$/, 'Invalid category ID'),
     quantity: z.coerce.number({ required_error: 'Quantity is required' }).positive('Quantity must be greater than zero'),
+    unit: z.string().trim().optional(),
+    conversionFactor: z.coerce.number().positive('Conversion factor must be positive').optional(),
     totalAmount: z.coerce.number({ required_error: 'Total amount is required' }).min(0, 'Total amount cannot be negative'),
     notes: z.string().trim().optional().default('')
   })
@@ -16,6 +18,8 @@ const createPurchaseSchema = z.object({
 const saleItemSchema = z.object({
   categoryId: z.string({ required_error: 'Category is required' }).regex(/^[0-9a-fA-F]{24}$/, 'Invalid category ID'),
   quantity: z.coerce.number({ required_error: 'Quantity is required' }).positive('Quantity must be greater than zero'),
+  unit: z.string().trim().optional(),
+  conversionFactor: z.coerce.number().positive('Conversion factor must be positive').optional(),
   sellingRate: z.coerce.number({ required_error: 'Selling rate is required' }).min(0, 'Selling rate cannot be negative')
 });
 
@@ -30,6 +34,8 @@ const createSaleSchema = z.object({
     // Fallback single item
     categoryId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid category ID').optional(),
     quantity: z.coerce.number().positive('Quantity must be greater than zero').optional(),
+    unit: z.string().trim().optional(),
+    conversionFactor: z.coerce.number().positive('Conversion factor must be positive').optional(),
     sellingRate: z.coerce.number().min(0, 'Selling rate cannot be negative').optional(),
     paymentType: z.enum(['INSTANT', 'CREDIT'], { required_error: 'Payment type (INSTANT or CREDIT) is required' }),
     paymentMethod: z.enum(['ONLINE', 'CASH', 'CREDIT']).optional(),

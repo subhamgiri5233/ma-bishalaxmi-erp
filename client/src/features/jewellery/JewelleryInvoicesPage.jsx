@@ -17,7 +17,9 @@ import {
   Wallet,
   Eye,
   ShieldCheck,
-  Scale
+  Scale,
+  Edit2,
+  Trash2
 } from 'lucide-react';
 import { jewelleryService } from '../../services/jewelleryService';
 import Card from '../../components/common/Card';
@@ -57,6 +59,11 @@ const JewelleryInvoicesPage = () => {
   const [payRef, setPayRef] = useState('');
   const [payLoading, setPayLoading] = useState(false);
   const [payError, setPayError] = useState('');
+
+  // Delete Bill Modal
+  const [deletingBill, setDeletingBill] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const fetchBills = async () => {
     try {
@@ -119,6 +126,25 @@ const JewelleryInvoicesPage = () => {
       setPayError(err.response?.data?.message || 'Server error while recording payment');
     } finally {
       setPayLoading(false);
+    }
+  };
+
+  const handleDeleteBill = async () => {
+    if (!deletingBill) return;
+    try {
+      setDeleteLoading(true);
+      setDeleteError('');
+      const res = await jewelleryService.deleteBill(deletingBill._id);
+      if (res.success) {
+        setDeletingBill(null);
+        fetchBills();
+      } else {
+        setDeleteError(res.message || 'Failed to delete invoice');
+      }
+    } catch (err) {
+      setDeleteError(err.message || err.response?.data?.message || 'Failed to delete jewellery bill');
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -345,9 +371,28 @@ const JewelleryInvoicesPage = () => {
                           type="button"
                           onClick={() => setSelectedBillForPrint(b)}
                           className="p-1.5 text-slate-600 hover:text-amber-800 hover:bg-amber-50 rounded-lg transition-colors"
-                          title="Print Computerized Bill"
+                          title={isBengali ? 'প্রিন্ট ইনভয়েস' : 'Print Computerized Bill'}
                         >
                           <Printer className="w-4 h-4 text-amber-700" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/jewellery/billing?edit=${b._id}`, { state: { editBill: b } })}
+                          className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                          title={isBengali ? 'ইনভয়েস এডিট করুন' : 'Edit Invoice'}
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteError('');
+                            setDeletingBill(b);
+                          }}
+                          className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          title={isBengali ? 'ইনভয়েস ডিলিট করুন' : 'Delete Invoice'}
+                        >
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
@@ -437,6 +482,49 @@ const JewelleryInvoicesPage = () => {
               </Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        isOpen={!!deletingBill}
+        onClose={() => !deleteLoading && setDeletingBill(null)}
+        title={isBengali ? 'জুয়েলারি ইনভয়েস ডিলিট নিশ্চিত করুন' : 'Delete Jewellery Invoice'}
+      >
+        {deletingBill && (
+          <div className="space-y-4">
+            {deleteError && (
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+            <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 space-y-1">
+              <div>
+                {isBengali
+                  ? `আপনি কি নিশ্চিতভাবে ইনভয়েস "${deletingBill.billNumber}" ডিলিট করতে চান?`
+                  : `Are you sure you want to permanently delete invoice "${deletingBill.billNumber}"?`}
+              </div>
+              <div className="font-semibold">
+                {deletingBill.customerName} • ₹{Number(deletingBill.finalBillAmount || 0).toLocaleString('en-IN')}
+              </div>
+              {deletingBill.customerId && (
+                <div className="text-[11px] text-rose-700">
+                  {isBengali
+                    ? 'সংশ্লিষ্ট গ্রাহকের মোট হিসাব ও বাকি ব্যালেন্স স্বয়ংক্রিয়ভাবে সমন্বয় হবে।'
+                    : 'Linked customer purchase and due ledger balances will be adjusted automatically.'}
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <Button type="button" variant="outline" onClick={() => setDeletingBill(null)} disabled={deleteLoading}>
+                {isBengali ? 'বাতিল' : 'Cancel'}
+              </Button>
+              <Button type="button" variant="danger" onClick={handleDeleteBill} loading={deleteLoading}>
+                {isBengali ? 'হ্যাঁ, ডিলিট করুন' : 'Delete Invoice'}
+              </Button>
+            </div>
+          </div>
         )}
       </Modal>
 

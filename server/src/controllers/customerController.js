@@ -344,11 +344,77 @@ const getCustomerProfile360 = async (req, res, next) => {
   }
 };
 
+/**
+ * Delete a customer (with protection if active transactions/dues exist unless force=true)
+ */
+const deleteCustomer = async (req, res, next) => {
+  try {
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: 'Customer not found.',
+        error: 'CUSTOMER_NOT_FOUND'
+      });
+    }
+
+    const force = req.query.force === 'true' || req.body?.force === true;
+    const [activeSalesCount, jewelleryBillsCount] = await Promise.all([
+      Sale.countDocuments({ customerId: customer._id, status: { $ne: 'CANCELLED' } }),
+      JewelleryBill.countDocuments({ customerId: customer._id })
+    ]);
+
+    if (!force && (activeSalesCount > 0 || jewelleryBillsCount > 0 || (customer.outstandingBalance || 0) > 0)) {
+      return res.status(400).json({
+        success: false,
+        message: `Customer has ${activeSalesCount} active sale(s), ${jewelleryBillsCount} jewellery bill(s), and ₹${Number(customer.outstandingBalance || 0).toLocaleString('en-IN')} due balance. Confirm forced deletion if you still want to delete this customer.`,
+        error: 'CUSTOMER_HAS_TRANSACTIONS',
+        hasTransactions: true
+      });
+    }
+
+    if (force) {
+      await Promise.all([
+        Sale.updateMany({ customerId: customer._id }, { $set: { customerId: null } }),
+        Payment.updateMany({ customerId: customer._id }, { $set: { customerId: null } }),
+        JewelleryBill.updateMany({ customerId: customer._id }, { $set: { customerId: null } })
+      ]);
+    }
+
+    await Customer.findByIdAndDelete(customer._id);
+
+    await logAudit({
+      userId: req.user._id,
+      userName: req.user.name,
+      action: 'CUSTOMER_DELETED',
+      entityType: 'Customer',
+      entityId: customer._id,
+      details: {
+        customerId: customer.customerId,
+        name: customer.name,
+        businessModule: customer.businessModule,
+        forced: force
+      },
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Customer '${customer.name}' deleted successfully.`,
+      data: { customerId: customer._id }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getCustomers,
   getCustomerById,
   createCustomer,
   updateCustomer,
+  deleteCustomer,
   getCustomerProfile360,
   ensureCustomerModuleSeparation
 };
