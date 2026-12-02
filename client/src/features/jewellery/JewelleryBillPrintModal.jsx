@@ -15,11 +15,13 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/common/Button';
 import { numberToWordsClean } from '../../utils/numberToWords';
 
 const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
   const { i18n } = useTranslation();
+  const { user } = useAuth();
   const isBengali = i18n.language === 'bn';
 
   // Format: 'COMPUTERIZED' (Standard English commercial invoice matching Image 2) or 'THERMAL' (80mm POS slip)
@@ -118,6 +120,10 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
   const items = bill.items || [];
   const isDue = bill.remainingDueAmount && bill.remainingDueAmount > 0;
   const hasOldGold = bill.oldGoldExchange && bill.oldGoldExchange.hasExchange;
+  const billedByName =
+    bill.recordedBy?.name ||
+    (user?._id && (bill.recordedBy === user._id || bill.recordedBy?._id === user._id) ? user.name : '') ||
+    '';
 
   // Calculate UPI Intent QR URL
   const upiId = '8927797623@slc';
@@ -460,6 +466,12 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                           <span style={{ fontWeight: 600, color: '#334155' }}>Invoice Date:</span>
                           <span style={{ fontWeight: 500, color: '#0f172a' }}>{formattedDate}</span>
                         </div>
+                        {billedByName && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '3px', paddingTop: '3px', borderTop: '1px dotted #cbd5e1', fontSize: '11px' }}>
+                            <span style={{ fontWeight: 600, color: '#475569' }}>Billed By:</span>
+                            <span style={{ fontWeight: 700, color: '#0f172a' }}>{billedByName}</span>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   </tbody>
@@ -697,6 +709,11 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                     </td>
 
                     <td>
+                      {billedByName && (
+                        <div style={{ fontSize: '10px', fontWeight: 600, color: '#475569', marginBottom: '2px' }}>
+                          Prepared By: <strong style={{ color: '#0f172a' }}>{billedByName}</strong>
+                        </div>
+                      )}
                       <div style={{ borderTop: '1.5px solid #0f172a', paddingTop: '6px', margin: '0 10px' }}>
                         <span style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', display: 'block' }}>
                           Authorized Signature
@@ -746,6 +763,12 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                   <div className="flex justify-between">
                     <span>MOBILE:</span>
                     <span>{bill.customerMobile}</span>
+                  </div>
+                )}
+                {billedByName && (
+                  <div className="flex justify-between">
+                    <span>BILLED BY:</span>
+                    <span className="font-bold">{billedByName}</span>
                   </div>
                 )}
               </div>

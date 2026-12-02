@@ -456,6 +456,11 @@ const createBill = async (req, res, next) => {
       });
     }
 
+    await newBill.populate([
+      { path: 'customerId', select: 'customerId name mobileNumber' },
+      { path: 'recordedBy', select: 'name role mobileNumber' }
+    ]);
+
     res.status(201).json({
       success: true,
       message: 'Computerized Jewellery Bill generated successfully.',
@@ -784,6 +789,7 @@ const getJewelleryDashboard = async (req, res, next) => {
         .sort({ billDate: -1, createdAt: -1 })
         .limit(8)
         .populate('customerId', 'name mobileNumber')
+        .populate('recordedBy', 'name role')
         .lean()
     ]);
 
@@ -1187,6 +1193,11 @@ const updateBill = async (req, res, next) => {
         userAgent: req.get('user-agent')
       });
     }
+
+    await bill.populate([
+      { path: 'customerId', select: 'customerId name mobileNumber' },
+      { path: 'recordedBy', select: 'name role mobileNumber' }
+    ]);
 
     res.status(200).json({
       success: true,

@@ -171,7 +171,12 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
   };
 
   const isBn = i18n.language === 'bn';
-  const currentModule = MODULES.find((m) => m.id === activeModule) || MODULES[0];
+  const userAllowedModules = user?.allowedModules || ['BUSINESS'];
+  const accessibleModules = isAdmin
+    ? MODULES
+    : MODULES.filter((m) => userAllowedModules.includes(m.id));
+  const currentModule =
+    accessibleModules.find((m) => m.id === activeModule) || accessibleModules[0] || MODULES[0];
   const CurrentModuleIcon = currentModule.icon;
 
   return (
@@ -216,12 +221,17 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
             />
           </div>
 
-          {/* Enterprise Module Switcher (Super Admin) */}
-          {isAdmin ? (
+          {/* Shop / Business Module Switcher (Admin OR multi-shop Staff Member) */}
+          {isFisheryEmployee ? (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-800 text-xs font-bold">
+              <Fish className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+              <span>{isBn ? 'মৎস্য খামার কর্মী পোর্টাল' : 'Fishery Employee Portal'}</span>
+            </div>
+          ) : accessibleModules.length > 1 ? (
             <>
               {/* Desktop & Tablet: Segmented Pill Switcher */}
               <div className="hidden sm:flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-xl border border-slate-200 shrink-0">
-                {MODULES.map((mod) => {
+                {accessibleModules.map((mod) => {
                   const Icon = mod.icon;
                   const isSelected = activeModule === mod.id;
                   return (
@@ -267,7 +277,7 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
                     <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
                       {isBn ? 'ব্যবসা মডিউল নির্বাচন করুন' : 'Select Business Module'}
                     </div>
-                    {MODULES.map((mod) => {
+                    {accessibleModules.map((mod) => {
                       const Icon = mod.icon;
                       const isSelected = activeModule === mod.id;
                       return (
@@ -308,20 +318,10 @@ const Header = ({ onOpenMobileMenu, onToggleSidebar, desktopSidebarOpen = true }
                 )}
               </div>
             </>
-          ) : isFisheryEmployee ? (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-50 border border-cyan-200 text-cyan-800 text-xs font-bold">
-              <Fish className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
-              <span>{isBn ? 'মৎস্য খামার কর্মী পোর্টাল' : 'Fishery Employee Portal'}</span>
-            </div>
-          ) : activeModule === 'RICE_TRADING' ? (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-              <Wheat className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span>{isBn ? 'ধান ব্যবসা' : 'Rice Trading Management'}</span>
-            </div>
           ) : (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-              <Store className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>{isBn ? 'মা বিশালাক্ষী এন্টারপ্রাইজ' : 'Ma Bishalaxmi Enterprise'}</span>
+            <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold ${currentModule.badgeBg}`}>
+              <CurrentModuleIcon className={`w-3.5 h-3.5 shrink-0 ${currentModule.iconColor}`} />
+              <span>{isBn ? currentModule.nameBn : currentModule.nameEn}</span>
             </div>
           )}
                 </div>

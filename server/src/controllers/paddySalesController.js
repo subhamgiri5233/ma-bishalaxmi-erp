@@ -489,6 +489,11 @@ const recordPaddySale = async (req, res, next) => {
       userAgent: req.get('user-agent')
     });
 
+    await sale.populate([
+      { path: 'buyerId', select: 'buyerId name businessName mobileNumber outstandingDueBalance' },
+      { path: 'recordedBy', select: 'name' }
+    ]);
+
     res.status(201).json({
       success: true,
       message: `Paddy wholesale sale ${saleNumber} recorded and dispatched successfully.`,

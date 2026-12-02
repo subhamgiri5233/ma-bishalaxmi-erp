@@ -69,7 +69,12 @@ const createUser = async (req, res, next) => {
       action: 'USER_CREATED',
       entityType: 'User',
       entityId: newUser._id,
-      details: { name: newUser.name, mobileNumber: newUser.mobileNumber, role: newUser.role },
+      details: {
+        name: newUser.name,
+        mobileNumber: newUser.mobileNumber,
+        role: newUser.role,
+        allowedModules: newUser.allowedModules
+      },
       ipAddress: req.ip,
       userAgent: req.headers['user-agent']
     });
@@ -108,7 +113,7 @@ const getUserById = async (req, res, next) => {
 
 const updateUser = async (req, res, next) => {
   try {
-    const { name, permissions, status, newPassword, allowedModules } = req.body;
+    const { name, mobileNumber, permissions, status, newPassword, allowedModules } = req.body;
     const user = await User.findById(req.params.id);
 
     if (!user) {
@@ -131,10 +136,22 @@ const updateUser = async (req, res, next) => {
       }
     }
 
+    if (mobileNumber && mobileNumber !== user.mobileNumber) {
+      const duplicate = await User.findOne({ mobileNumber, _id: { $ne: user._id } });
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: 'Another user with this mobile number already exists.',
+          error: 'MOBILE_EXISTS'
+        });
+      }
+      user.mobileNumber = mobileNumber;
+    }
+
     if (name) user.name = name;
     if (permissions) user.permissions = { ...user.permissions, ...permissions };
     if (status) user.status = status;
-    if (Array.isArray(allowedModules)) user.allowedModules = allowedModules;
+    if (Array.isArray(allowedModules) && allowedModules.length > 0) user.allowedModules = allowedModules;
     if (newPassword) {
       user.passwordHash = await User.hashPassword(newPassword);
     }

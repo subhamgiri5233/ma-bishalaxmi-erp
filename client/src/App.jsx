@@ -79,7 +79,7 @@ const AdminRoute = ({ children }) => {
   return children;
 };
 
-// Business Module Route Guard (Blocks Fishery Employees from business data)
+// Business Module Route Guard (Blocks Fishery Employees and non-BUSINESS staff from Enterprise routes)
 const BusinessRoute = ({ children }) => {
   const { user, loading } = useAuth();
 
@@ -89,6 +89,15 @@ const BusinessRoute = ({ children }) => {
 
   if (user?.role === 'FISHERY_EMPLOYEE') {
     return <Navigate to="/fishery/my/dashboard" replace />;
+  }
+
+  if (user?.role === 'MEMBER' && user.allowedModules && !user.allowedModules.includes('BUSINESS')) {
+    if (user.allowedModules.includes('JEWELLERY')) {
+      return <Navigate to="/jewellery/billing" replace />;
+    }
+    if (user.allowedModules.includes('RICE_TRADING')) {
+      return <Navigate to="/rice/dashboard" replace />;
+    }
   }
 
   return children;

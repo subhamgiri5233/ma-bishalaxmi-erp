@@ -12,11 +12,13 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
+import { useAuth } from '../../context/AuthContext';
 import Button from '../../components/common/Button';
 import { numberToWordsClean } from '../../utils/numberToWords';
 
 const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = null }) => {
   const { i18n } = useTranslation();
+  const { user } = useAuth();
   const isBengali = i18n.language === 'bn';
 
   // Print format: 'THERMAL' (80mm POS Billing Machine) or 'STANDARD' (A4 Commercial Invoice)
@@ -123,6 +125,10 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
 
   const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
   const isDueSale = sale.paymentType === 'CREDIT' || (sale.dueAmount && sale.dueAmount > 0);
+  const billedByName =
+    sale.recordedBy?.name ||
+    (user?._id && (sale.recordedBy === user._id || sale.recordedBy?._id === user._id) ? user.name : '') ||
+    'Staff';
 
   // Extract Customer ID
   const customerCode =
@@ -388,7 +394,7 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                 )}
                 <div className="flex justify-between">
                   <span>BILLED BY:</span>
-                  <span>{sale.recordedBy?.name || 'Staff'}</span>
+                  <span className="font-bold">{billedByName}</span>
                 </div>
               </div>
 
@@ -721,8 +727,8 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                         <span style={{ fontWeight: 600, color: '#475569', display: 'inline-block', minWidth: '100px' }}>
                           Billed By:
                         </span>
-                        <span style={{ fontWeight: 600, color: '#0f172a' }}>
-                          {sale.recordedBy?.name || 'Staff'}
+                        <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                          {billedByName}
                         </span>
                       </td>
                       <td>
@@ -973,8 +979,11 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                   </div>
 
                   <div style={{ width: '32%', textAlign: 'center' }}>
-                    <div style={{ fontSize: '10px', fontWeight: 700, color: '#064e3b', marginBottom: '30px' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 700, color: '#064e3b', marginBottom: '4px' }}>
                       For Ma Bishalaxmi Enterprise
+                    </div>
+                    <div style={{ fontSize: '9.5px', fontWeight: 600, color: '#475569', marginBottom: '20px' }}>
+                      Billed By: <strong style={{ color: '#0f172a' }}>{billedByName}</strong>
                     </div>
                     <div style={{ borderTop: '1.5px solid #0f172a', paddingTop: '5px', fontWeight: 700, fontSize: '11px', color: '#0f172a' }}>
                       Authorized Signatory

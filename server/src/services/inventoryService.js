@@ -187,6 +187,7 @@ const recordPurchase = async ({
     userAgent
   });
 
+  await purchase.populate('recordedBy', 'name mobileNumber');
   return purchase;
 };
 
@@ -488,6 +489,10 @@ const recordSale = async ({
     userAgent
   });
 
+  await sale.populate([
+    { path: 'customerId', select: 'customerId name mobileNumber address outstandingBalance' },
+    { path: 'recordedBy', select: 'name mobileNumber' }
+  ]);
   return sale;
 };
 
@@ -924,6 +929,7 @@ const updatePurchase = async ({
     userAgent
   });
 
+  await purchase.populate('recordedBy', 'name mobileNumber');
   return purchase;
 };
 
@@ -1312,6 +1318,10 @@ const updateSale = async ({
     userAgent
   });
 
+  await sale.populate([
+    { path: 'customerId', select: 'customerId name mobileNumber address outstandingBalance' },
+    { path: 'recordedBy', select: 'name mobileNumber' }
+  ]);
   return sale;
 };
 

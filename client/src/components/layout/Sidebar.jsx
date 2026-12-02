@@ -174,7 +174,7 @@ const Sidebar = ({ onClose, onToggleSidebar }) => {
       to: '/jewellery/billing',
       label: i18n.language === 'bn' ? 'কম্পিউটারাইজড বিলিং' : 'Computerized Billing',
       icon: Sparkles,
-      visible: true
+      visible: hasRole('ADMIN') || hasPermission('canCreateJewelleryBill')
     },
     {
       to: '/jewellery/invoices',

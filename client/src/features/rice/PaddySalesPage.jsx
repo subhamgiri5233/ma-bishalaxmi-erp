@@ -22,6 +22,7 @@ import {
   Scale
 } from 'lucide-react';
 import { riceService } from '../../services/riceService';
+import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
@@ -30,6 +31,7 @@ import Badge from '../../components/common/Badge';
 
 const PaddySalesPage = () => {
   const { t, i18n } = useTranslation();
+  const { user } = useAuth();
   const isBengali = i18n.language === 'bn';
 
   const [sales, setSales] = useState([]);
@@ -1012,6 +1014,11 @@ const PaddySalesPage = () => {
                   <div className="text-right text-xs text-slate-700">
                     <div className="font-bold text-slate-900">ইনভয়েস নং: {selectedSaleForPrint.saleNumber}</div>
                     <div>তারিখ: {new Date(selectedSaleForPrint.saleDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</div>
+                    {(selectedSaleForPrint.recordedBy?.name || (user?._id && selectedSaleForPrint.recordedBy === user._id)) && (
+                      <div className="text-[11px] font-semibold text-slate-800 mt-0.5">
+                        বিল করেছেন (Billed By): {selectedSaleForPrint.recordedBy?.name || user?.name}
+                      </div>
+                    )}
                     <div className="text-[11px] text-slate-500 mt-1">ফোন: 8348451793 / 9735647486</div>
                   </div>
                 </div>
