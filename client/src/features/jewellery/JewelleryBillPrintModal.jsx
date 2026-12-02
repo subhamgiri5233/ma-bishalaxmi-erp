@@ -476,20 +476,18 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                       alignItems: 'center',
                       justifyContent: 'center',
                       pointerEvents: 'none',
-                      opacity: 0.22,
+                      opacity: 0.25,
                       zIndex: 1
                     }}
                   >
                     <img
-                      src="/assets/jewellery/bangles_bill_bg.jpg"
+                      src="/assets/jewellery/bangles_bill_bg.png"
                       alt=""
                       style={{
                         width: '390px',
                         maxWidth: '88%',
                         maxHeight: '92%',
-                        objectFit: 'contain',
-                        mixBlendMode: 'multiply',
-                        filter: 'saturate(1.15) contrast(1.08)'
+                        objectFit: 'contain'
                       }}
                     />
                   </div>
