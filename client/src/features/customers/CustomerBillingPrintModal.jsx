@@ -132,6 +132,52 @@ const CustomerBillingPrintModal = ({ isOpen, onClose, customerId, initialCustome
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:p-0 print:bg-white print:static">
+      <style>{`
+        @media print {
+          html, body {
+            width: ${printFormat === 'THERMAL' ? '80mm' : 'auto'} !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: white !important;
+          }
+          body * {
+            visibility: hidden !important;
+          }
+          #customer-billing-printable-root,
+          #customer-billing-printable-root * {
+            visibility: visible !important;
+          }
+          #customer-billing-printable-root {
+            position: fixed !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: ${printFormat === 'THERMAL' ? '76mm' : '100vw'} !important;
+            max-width: ${printFormat === 'THERMAL' ? '76mm' : '100vw'} !important;
+            height: auto !important;
+            margin: 0 !important;
+            padding: ${printFormat === 'THERMAL' ? '0' : '6mm 8mm'} !important;
+            background: white !important;
+            z-index: 9999999 !important;
+          }
+          .thermal-customer-receipt {
+            width: 76mm !important;
+            max-width: 76mm !important;
+            padding: 2mm !important;
+            margin: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+          }
+          .print-hidden,
+          .print\\:hidden {
+            display: none !important;
+            visibility: hidden !important;
+          }
+          @page {
+            size: ${printFormat === 'THERMAL' ? '80mm auto' : 'A4 portrait'};
+            margin: ${printFormat === 'THERMAL' ? '2mm' : '6mm 8mm'};
+          }
+        }
+      `}</style>
       <div className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden print:shadow-none print:border-none print:max-w-none print:w-full">
         {/* Modal Action Bar (Hidden when printed) */}
         <div className="flex flex-wrap items-center justify-between px-6 py-4 bg-slate-50 border-b border-slate-200 print:hidden gap-3">
@@ -192,7 +238,10 @@ const CustomerBillingPrintModal = ({ isOpen, onClose, customerId, initialCustome
         </div>
 
         {/* Modal Printable Body */}
-        <div className="p-4 sm:p-6 max-h-[85vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-0 text-slate-800 text-xs">
+        <div
+          id="customer-billing-printable-root"
+          className="p-4 sm:p-6 max-h-[85vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-0 text-slate-800 text-xs"
+        >
           {loading && !customer ? (
             <div className="py-20 text-center text-slate-500">
               <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-3 text-brand-600" />
@@ -204,7 +253,7 @@ const CustomerBillingPrintModal = ({ isOpen, onClose, customerId, initialCustome
             /* ========================================================================= */
             <div className="flex justify-center print:block">
               <div
-                className="w-full max-w-[340px] bg-white border border-slate-300 shadow-md p-4 text-slate-900 font-mono text-[12px] leading-tight print:shadow-none print:border-none print:p-2 print:max-w-none print:w-[78mm] print:m-0"
+                className="thermal-customer-receipt w-full max-w-[340px] bg-white border border-slate-300 shadow-md p-4 text-slate-900 font-mono text-[12px] leading-tight print:shadow-none print:border-none print:p-2 print:max-w-none print:w-[78mm] print:m-0"
                 style={{ fontFamily: "'Courier New', Courier, monospace" }}
               >
                 {/* Receipt Header (Matching Authentic Cash Memo) */}

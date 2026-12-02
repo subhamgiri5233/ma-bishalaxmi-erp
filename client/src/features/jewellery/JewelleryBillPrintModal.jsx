@@ -162,9 +162,15 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:p-0 print:bg-white print:static print:overflow-visible">
-      {/* BULLETPROOF PRINT STYLING: Ensures ONLY the bill prints and background page NEVER leaks */}
+      {/* BULLETPROOF PRINT STYLING: Ensures ONLY the bill prints and matches 80mm POS or A4 paper */}
       <style>{`
         @media print {
+          html, body {
+            width: ${printFormat === 'THERMAL' ? '80mm' : 'auto'} !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: white !important;
+          }
           /* Hide EVERYTHING in the DOM by default */
           body * {
             visibility: hidden !important;
@@ -178,12 +184,22 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
             position: fixed !important;
             left: 0 !important;
             top: 0 !important;
-            width: 100vw !important;
+            width: ${printFormat === 'THERMAL' ? '76mm' : '100vw'} !important;
+            max-width: ${printFormat === 'THERMAL' ? '76mm' : '100vw'} !important;
             height: auto !important;
             margin: 0 !important;
             padding: 0 !important;
+            display: block !important;
             background: white !important;
             z-index: 9999999 !important;
+          }
+          #thermal-jewellery-receipt {
+            width: 76mm !important;
+            max-width: 76mm !important;
+            padding: 2mm !important;
+            margin: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
           }
           #computerized-jewellery-invoice {
             box-shadow: none !important;
@@ -204,8 +220,8 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
             visibility: hidden !important;
           }
           @page {
-            size: A4 portrait;
-            margin: 6mm 8mm;
+            size: ${printFormat === 'THERMAL' ? '80mm auto' : 'A4 portrait'};
+            margin: ${printFormat === 'THERMAL' ? '2mm' : '6mm 8mm'};
           }
         }
       `}</style>

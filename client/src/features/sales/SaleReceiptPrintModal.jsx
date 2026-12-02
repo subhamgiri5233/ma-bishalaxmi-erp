@@ -175,6 +175,12 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 print:p-0 print:bg-white print:static print:overflow-visible">
       <style>{`
         @media print {
+          html, body {
+            width: ${printFormat === 'THERMAL' ? '80mm' : 'auto'} !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: white !important;
+          }
           body * {
             visibility: hidden !important;
           }
@@ -186,12 +192,22 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
             position: fixed !important;
             left: 0 !important;
             top: 0 !important;
-            width: 100vw !important;
+            width: ${printFormat === 'THERMAL' ? '76mm' : '100vw'} !important;
+            max-width: ${printFormat === 'THERMAL' ? '76mm' : '100vw'} !important;
             height: auto !important;
             margin: 0 !important;
             padding: 0 !important;
+            display: block !important;
             background: white !important;
             z-index: 9999999 !important;
+          }
+          #thermal-bill-receipt {
+            width: 76mm !important;
+            max-width: 76mm !important;
+            padding: 2mm !important;
+            margin: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
           }
           #standard-bill-invoice {
             box-shadow: none !important;
@@ -211,8 +227,8 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
             visibility: hidden !important;
           }
           @page {
-            size: A4 portrait;
-            margin: 6mm 8mm;
+            size: ${printFormat === 'THERMAL' ? '80mm auto' : 'A4 portrait'};
+            margin: ${printFormat === 'THERMAL' ? '2mm' : '6mm 8mm'};
           }
         }
       `}</style>
@@ -527,7 +543,7 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
 
               {/* Simulated Barcode */}
               <div className="my-3 text-center">
-                <div className="tracking-[4px] font-bold text-xs py-1 inline-block border-y border-slate-800">
+                <div className="tracking-[2px] font-bold text-[10px] whitespace-nowrap py-1 inline-block border-y border-slate-800">
                   ||||| | |||| || |||||| | |||||
                 </div>
                 <div className="text-[8px] font-mono tracking-widest text-slate-500 mt-0.5">
