@@ -18,7 +18,7 @@ import { formatBillDateTime } from '../../utils/dateFormat';
 
 const JewelleryAdvancePrintModal = ({ isOpen, onClose, advance }) => {
   const { user } = useAuth();
-  const [printFormat, setPrintFormat] = useState('THERMAL');
+  const [printFormat, setPrintFormat] = useState('COMPUTERIZED');
   const [downloading, setDownloading] = useState(false);
 
   if (!isOpen || !advance) return null;
@@ -196,10 +196,10 @@ _This advance amount can be adjusted against your future jewellery purchase._`;
             </div>
             <div>
               <h2 className="font-bold text-slate-900 text-sm">
-                ADVANCE BOOKING RECEIPT
+                INDIVIDUAL ADVANCE BILL
               </h2>
               <span className="text-[11px] text-amber-800 font-mono font-bold">
-                Receipt No: {advance.receiptNumber}
+                Advance Bill No: {advance.receiptNumber}
               </span>
             </div>
           </div>
@@ -216,7 +216,7 @@ _This advance amount can be adjusted against your future jewellery purchase._`;
                 }`}
               >
                 <FileText className="w-3.5 h-3.5 text-amber-600" />
-                <span>A4 Receipt</span>
+                <span>A4 Advance Bill</span>
               </button>
 
               <button

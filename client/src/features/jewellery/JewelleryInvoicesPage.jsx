@@ -28,13 +28,17 @@ import Input from '../../components/common/Input';
 import Modal from '../../components/common/Modal';
 import Badge from '../../components/common/Badge';
 import JewelleryBillPrintModal from './JewelleryBillPrintModal';
+import JewelleryAdvancePrintModal from './JewelleryAdvancePrintModal';
+import { formatBillDateTime } from '../../utils/dateFormat';
 
 const JewelleryInvoicesPage = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const isBengali = i18n.language === 'bn';
 
+  const [activeTab, setActiveTab] = useState('ORNAMENTS'); // 'ORNAMENTS' | 'ADVANCES'
   const [bills, setBills] = useState([]);
+  const [advances, setAdvances] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -48,8 +52,13 @@ const JewelleryInvoicesPage = () => {
     totalOldGoldExchanged: 0
   });
 
-  // Selected Bill for Print / View
+  // Selected Bill / Advance for Print / View
   const [selectedBillForPrint, setSelectedBillForPrint] = useState(null);
+  const [selectedAdvanceForPrint, setSelectedAdvanceForPrint] = useState(null);
+  const [deletingAdvance, setDeletingAdvance] = useState(null);
+  const [forceDeleteAdv, setForceDeleteAdv] = useState(false);
+  const [deleteAdvError, setDeleteAdvError] = useState('');
+  const [deleteAdvLoading, setDeleteAdvLoading] = useState(false);
 
   // Pay Due Modal
   const [payDueModalOpen, setPayDueModalOpen] = useState(false);
@@ -72,17 +81,41 @@ const JewelleryInvoicesPage = () => {
       if (search) params.search = search;
       if (statusFilter) params.paymentStatus = statusFilter;
 
-      const res = await jewelleryService.getBills(params);
-      if (res.success && res.data) {
-        setBills(res.data.bills || []);
-        if (res.data.summary) {
-          setSummary(res.data.summary);
+      const [billsRes, advRes] = await Promise.all([
+        jewelleryService.getBills(params),
+        jewelleryService.getAdvances({ search, limit: 200 })
+      ]);
+      if (billsRes.success && billsRes.data) {
+        setBills(billsRes.data.bills || []);
+        if (billsRes.data.summary) {
+          setSummary(billsRes.data.summary);
         }
+      }
+      if (advRes.success && advRes.data) {
+        setAdvances(advRes.data.advances || []);
       }
     } catch (err) {
       console.error('Failed to load jewellery bills:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleConfirmDeleteAdvance = async () => {
+    if (!deletingAdvance) return;
+    try {
+      setDeleteAdvLoading(true);
+      setDeleteAdvError('');
+      const res = await jewelleryService.deleteAdvance(deletingAdvance._id, forceDeleteAdv);
+      if (res.success) {
+        setDeletingAdvance(null);
+        setForceDeleteAdv(false);
+        fetchBills();
+      }
+    } catch (err) {
+      setDeleteAdvError(err.message || err.response?.data?.message || 'Could not delete advance bill.');
+    } finally {
+      setDeleteAdvLoading(false);
     }
   };
 
@@ -249,6 +282,40 @@ const JewelleryInvoicesPage = () => {
         </div>
       </div>
 
+      {/* Tab Switcher: Ornament Bills vs Individual Advance Bills */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex bg-slate-200/80 p-1 rounded-xl w-fit">
+          <button
+            type="button"
+            onClick={() => setActiveTab('ORNAMENTS')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              activeTab === 'ORNAMENTS' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {isBengali ? `গহনার বিল (${bills.length})` : `Ornament Bills (${bills.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('ADVANCES')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+              activeTab === 'ADVANCES' ? 'bg-white text-amber-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {isBengali ? `ব্যক্তিগত অগ্রিম বিল (${advances.length})` : `Individual Advance Bills (${advances.length})`}
+          </button>
+        </div>
+        {activeTab === 'ADVANCES' && (
+          <Button
+            size="sm"
+            onClick={() => navigate('/jewellery/customers')}
+            className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+          >
+            <Wallet className="w-3.5 h-3.5 mr-1.5" />
+            {isBengali ? '+ নতুন অগ্রিম বিল তৈরি' : '+ New Advance Bill'}
+          </Button>
+        )}
+      </div>
+
       {/* Filter and Search Bar */}
       <Card>
         <div className="flex flex-col sm:flex-row gap-3">
@@ -257,27 +324,120 @@ const JewelleryInvoicesPage = () => {
             <input
               type="text"
               className="w-full h-10 pl-9 pr-3 border border-slate-200 rounded-xl text-xs bg-white text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-amber-500"
-              placeholder={isBengali ? 'বিল নং, গ্রাহকের নাম, মোবাইল বা অলঙ্কারের নাম দিয়ে খুঁজুন...' : 'Search bill #, customer name, mobile, ornament...'}
+              placeholder={
+                activeTab === 'ADVANCES'
+                  ? (isBengali ? 'অগ্রিম বিল নং, গ্রাহকের নাম বা মোবাইল দিয়ে খুঁজুন...' : 'Search advance bill #, customer name, mobile...')
+                  : (isBengali ? 'বিল নং, গ্রাহকের নাম, মোবাইল বা অলঙ্কারের নাম দিয়ে খুঁজুন...' : 'Search bill #, customer name, mobile, ornament...')
+              }
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
-          <div className="w-full sm:w-48">
-            <select
-              className="w-full h-10 px-3 border border-slate-200 rounded-xl text-xs bg-white text-slate-800 font-medium"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="">{isBengali ? 'সকল পেমেন্ট স্ট্যাটাস' : 'All Payment Statuses'}</option>
-              <option value="PAID">PAID (পরিশোধিত)</option>
-              <option value="PARTIAL">PARTIAL (আংশিক পরিশোধ)</option>
-              <option value="DUE">DUE (বাকি)</option>
-            </select>
-          </div>
+          {activeTab === 'ORNAMENTS' && (
+            <div className="w-full sm:w-48">
+              <select
+                className="w-full h-10 px-3 border border-slate-200 rounded-xl text-xs bg-white text-slate-800 font-medium"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="">{isBengali ? 'সকল পেমেন্ট স্ট্যাটাস' : 'All Payment Statuses'}</option>
+                <option value="PAID">PAID (পরিশোধিত)</option>
+                <option value="PARTIAL">PARTIAL (আংশিক পরিশোধ)</option>
+                <option value="DUE">DUE (বাকি)</option>
+              </select>
+            </div>
+          )}
         </div>
 
-        {/* Bills Table */}
+        {/* INDIVIDUAL ADVANCE BILLS TABLE */}
+        {activeTab === 'ADVANCES' ? (
+          <div className="mt-4 overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
+            {loading ? (
+              <div className="text-center py-12 text-slate-400 text-xs">Loading advance bills...</div>
+            ) : advances.length === 0 ? (
+              <div className="text-center py-12 text-slate-400 text-xs">
+                {isBengali ? 'কোনো অগ্রিম বিল পাওয়া যায়নি।' : 'No individual advance bills found.'}
+              </div>
+            ) : (
+              <table className="w-full text-left border-collapse text-xs min-w-[760px]">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                    <th className="py-3 px-4">{isBengali ? 'তারিখ ও সময়' : 'Date & Time'}</th>
+                    <th className="py-3 px-4">{isBengali ? 'অগ্রিম বিল নং' : 'Advance Bill No'}</th>
+                    <th className="py-3 px-4">{isBengali ? 'গ্রাহক ও ঠিকানা' : 'Customer & Address'}</th>
+                    <th className="py-3 px-4">{isBengali ? 'অর্ডার / উদ্দেশ্য' : 'Order / Purpose'}</th>
+                    <th className="py-3 px-4">{isBengali ? 'পেমেন্ট ও স্টাফ' : 'Mode & Staff'}</th>
+                    <th className="py-3 px-4 text-right text-emerald-800">{isBengali ? 'অগ্রিম টাকা' : 'Advance Amount'}</th>
+                    <th className="py-3 px-4 text-right">{isBengali ? 'অ্যাকশন' : 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {advances.map((adv) => {
+                    const { formattedDate, formattedTime } = formatBillDateTime(adv.advanceDate, adv.createdAt);
+                    return (
+                      <tr key={adv._id} className="hover:bg-amber-50/20 transition-colors">
+                        <td className="py-3.5 px-4 whitespace-nowrap text-slate-600">
+                          <div>{formattedDate}</div>
+                          <div className="text-[10px] text-slate-400">{formattedTime}</div>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap font-mono font-bold text-amber-800">
+                          {adv.receiptNumber}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="font-bold text-slate-900">{adv.customerName}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {adv.address || adv.customerId?.address || '—'} {adv.customerMobile ? `• ${adv.customerMobile}` : ''}
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-700">
+                          {adv.purpose || 'Jewellery Order Advance'}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-[10px] font-bold uppercase text-slate-700">
+                            {adv.paymentMethod}
+                          </span>
+                          {adv.recordedBy?.name && (
+                            <div className="text-[10px] text-slate-500 mt-0.5">By: {adv.recordedBy.name}</div>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono font-black text-emerald-700">
+                          ₹{Number(adv.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedAdvanceForPrint(adv)}
+                              className="px-2.5 py-1 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-md inline-flex items-center gap-1"
+                              title="View & Print Individual Advance Bill"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-amber-700" />
+                              {isBengali ? 'বিল প্রিন্ট' : 'Advance Bill'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeletingAdvance(adv);
+                                setForceDeleteAdv(false);
+                                setDeleteAdvError('');
+                              }}
+                              className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                              title={isBengali ? 'অগ্রিম বিল ডিলিট করুন' : 'Delete Advance Bill'}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        ) : (
+        /* Bills Table */
         <div className="mt-4 overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
           {loading ? (
             <div className="text-center py-12 text-slate-400 text-xs">Loading bills...</div>
@@ -407,6 +567,7 @@ const JewelleryInvoicesPage = () => {
             </table>
           )}
         </div>
+        )}
       </Card>
 
       {/* Pay Due Modal */}
@@ -533,12 +694,91 @@ const JewelleryInvoicesPage = () => {
         )}
       </Modal>
 
+      {/* Conditional Delete Advance Modal */}
+      <Modal
+        isOpen={!!deletingAdvance}
+        onClose={() => !deleteAdvLoading && setDeletingAdvance(null)}
+        title={isBengali ? 'অগ্রিম বিল ডিলিট নিশ্চিত করুন' : 'Delete Individual Advance Bill'}
+      >
+        {deletingAdvance && (() => {
+          const custAvail = Number(deletingAdvance.customerId?.advanceBalance ?? 0);
+          const hasUsed = typeof deletingAdvance.customerId === 'object' && deletingAdvance.customerId !== null && custAvail + 0.01 < Number(deletingAdvance.amount || 0);
+          return (
+            <div className="space-y-4 text-xs">
+              {deleteAdvError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{deleteAdvError}</span>
+                </div>
+              )}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Advance Bill No:</span>
+                  <strong className="font-mono text-amber-800">{deletingAdvance.receiptNumber}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Customer:</span>
+                  <strong className="text-slate-900">{deletingAdvance.customerName}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Amount:</span>
+                  <strong className="font-mono text-emerald-700">₹{Number(deletingAdvance.amount || 0).toLocaleString('en-IN')}</strong>
+                </div>
+              </div>
+              {hasUsed ? (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2">
+                  <div className="font-bold">
+                    Part of this advance has already been used in billing (Remaining unredeemed: ₹{custAvail.toLocaleString('en-IN')}).
+                  </div>
+                  <label className="flex items-center gap-2 font-bold text-rose-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={forceDeleteAdv}
+                      onChange={(e) => setForceDeleteAdv(e.target.checked)}
+                      className="w-4 h-4 rounded text-rose-600"
+                    />
+                    <span>Force delete anyway (reset remaining advance balance to ₹0)</span>
+                  </label>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                  Condition OK: Deleting will safely remove ₹{Number(deletingAdvance.amount || 0).toLocaleString('en-IN')} from the customer's unredeemed advance balance.
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <Button type="button" variant="outline" onClick={() => setDeletingAdvance(null)} disabled={deleteAdvLoading}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  onClick={handleConfirmDeleteAdvance}
+                  loading={deleteAdvLoading}
+                  disabled={hasUsed && !forceDeleteAdv}
+                >
+                  Delete Advance Bill
+                </Button>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+
       {/* Bill Print Modal */}
       {selectedBillForPrint && (
         <JewelleryBillPrintModal
           isOpen={!!selectedBillForPrint}
           onClose={() => setSelectedBillForPrint(null)}
           bill={selectedBillForPrint}
+        />
+      )}
+
+      {/* Individual Advance Bill Print Modal */}
+      {selectedAdvanceForPrint && (
+        <JewelleryAdvancePrintModal
+          isOpen={!!selectedAdvanceForPrint}
+          onClose={() => setSelectedAdvanceForPrint(null)}
+          advance={selectedAdvanceForPrint}
         />
       )}
     </div>

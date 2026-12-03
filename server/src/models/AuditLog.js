@@ -31,6 +31,7 @@ const auditLogSchema = new mongoose.Schema(
         'FisheryPayroll',
         'FisheryPayment',
         'JewelleryBill',
+        'JewelleryAdvance',
         'JewelleryRate',
         'JewelleryItem',
         'Farmer',

@@ -1787,10 +1787,14 @@ const deleteAdvance = async (req, res, next) => {
     const force = req.query.force === 'true';
     const customer = await Customer.findById(advance.customerId);
     if (customer && (customer.advanceBalance || 0) + 0.01 < advance.amount && !force) {
+      const usedAmount = Number(Math.max(0, advance.amount - (customer.advanceBalance || 0)).toFixed(2));
       return res.status(400).json({
         success: false,
-        message: 'Part of this advance has already been used in a bill. Delete or edit the bill first before removing this advance.',
-        error: 'ADVANCE_ALREADY_USED'
+        message: `₹${usedAmount.toLocaleString('en-IN')} of this advance has already been used in billing (Remaining unredeemed balance: ₹${Number(customer.advanceBalance || 0).toLocaleString('en-IN')}). Edit/delete the bill first or force delete.`,
+        error: 'ADVANCE_ALREADY_USED',
+        hasUsedAmount: true,
+        availableBalance: customer.advanceBalance || 0,
+        usedAmount
       });
     }
 

@@ -48,7 +48,7 @@ const jewelleryAdvanceSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['CASH', 'UPI', 'ONLINE', 'CARD', 'BANK_TRANSFER'],
+      enum: ['CASH', 'UPI', 'ONLINE', 'CARD', 'BANK', 'BANK_TRANSFER'],
       default: 'CASH'
     },
     transactionRef: {

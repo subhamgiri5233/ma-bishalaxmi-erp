@@ -3,6 +3,7 @@ const Sale = require('../models/Sale');
 const Purchase = require('../models/Purchase');
 const Category = require('../models/Category');
 const Customer = require('../models/Customer');
+const { ensureCustomerModuleSeparation } = require('./customerController');
 
 // Helper to calculate start and end dates based on filter preset in Asia/Kolkata
 const getDateRange = (range = 'thismonth', customStart, customEnd) => {
@@ -71,6 +72,8 @@ const getDateRange = (range = 'thismonth', customStart, customEnd) => {
 // 1. TOP KPI SUMMARY AGGREGATION
 const getKPISummary = async (req, res, next) => {
   try {
+    await ensureCustomerModuleSeparation();
+
     const { range = 'thismonth', startDate, endDate } = req.query || {};
     const { start, end } = getDateRange(range, startDate, endDate);
 
@@ -149,9 +152,22 @@ const getKPISummary = async (req, res, next) => {
         }
       ]),
 
-      // Aggregate on Customer Outstanding Dues
+      // Aggregate on Enterprise Customer Outstanding Dues only (exclude Jewellery)
       Customer.aggregate([
-        { $match: { status: 'ACTIVE' } },
+        {
+          $match: {
+            status: 'ACTIVE',
+            businessModule: 'BUSINESS',
+            name: {
+              $nin: [
+                'Walk-in Customer',
+                'সাধারণ নগদ গ্রাহক',
+                'সাধারণ গ্রাহক (Walk-in)',
+                'সাধারণ গ্রাহক (Walk-in Customer)'
+              ]
+            }
+          }
+        },
         {
           $group: {
             _id: null,

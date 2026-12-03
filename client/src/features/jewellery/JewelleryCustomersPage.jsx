@@ -16,7 +16,8 @@ import {
   MapPin,
   CheckCircle2,
   RefreshCw,
-  IndianRupee
+  IndianRupee,
+  AlertTriangle
 } from 'lucide-react';
 import { jewelleryService } from '../../services/jewelleryService';
 import { customerService } from '../../services/customerService';
@@ -30,17 +31,31 @@ import { formatBillDateTime } from '../../utils/dateFormat';
 const JewelleryCustomersPage = () => {
   const { i18n } = useTranslation();
   const navigate = useNavigate();
-  const { user, hasPermission } = useAuth();
+  const { user, hasRole, hasPermission } = useAuth();
   const isBengali = i18n.language === 'bn';
 
-  const canCreate = hasPermission('canCreateJewelleryBill') || user?.role === 'OWNER';
-  const canManage = hasPermission('canManageJewellery') || user?.role === 'OWNER';
+  const canCreate = hasRole('ADMIN') || hasPermission('canCreateJewelleryBill');
+  const canManage = hasRole('ADMIN') || hasPermission('canManageJewellery');
 
   const [activeTab, setActiveTab] = useState('CUSTOMERS'); // 'CUSTOMERS' | 'ADVANCES'
   const [customers, setCustomers] = useState([]);
   const [advances, setAdvances] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Individual Customer Advance Bills Drawer/Modal
+  const [selectedCustomerForBills, setSelectedCustomerForBills] = useState(null);
+
+  // Conditional Delete Modals (Advance & Customer)
+  const [deletingAdvance, setDeletingAdvance] = useState(null);
+  const [forceDeleteAdvance, setForceDeleteAdvance] = useState(false);
+  const [deleteAdvanceError, setDeleteAdvanceError] = useState('');
+  const [deletingAdvanceLoading, setDeletingAdvanceLoading] = useState(false);
+
+  const [deletingCustomer, setDeletingCustomer] = useState(null);
+  const [forceDeleteCustomer, setForceDeleteCustomer] = useState(false);
+  const [deleteCustomerError, setDeleteCustomerError] = useState('');
+  const [deletingCustomerLoading, setDeletingCustomerLoading] = useState(false);
 
   // Print receipt modal
   const [printAdvance, setPrintAdvance] = useState(null);
@@ -210,17 +225,27 @@ const JewelleryCustomersPage = () => {
     }
   };
 
-  const handleDeleteAdvance = async (adv) => {
-    if (!window.confirm(`Delete Advance Receipt ${adv.receiptNumber} (₹${Number(adv.amount).toLocaleString('en-IN')}) for ${adv.customerName}?`)) {
-      return;
-    }
+  const openDeleteAdvanceModal = (adv) => {
+    setDeletingAdvance(adv);
+    setForceDeleteAdvance(false);
+    setDeleteAdvanceError('');
+  };
+
+  const confirmDeleteAdvance = async () => {
+    if (!deletingAdvance) return;
     try {
-      const res = await jewelleryService.deleteAdvance(adv._id);
+      setDeletingAdvanceLoading(true);
+      setDeleteAdvanceError('');
+      const res = await jewelleryService.deleteAdvance(deletingAdvance._id, forceDeleteAdvance);
       if (res.success) {
+        setDeletingAdvance(null);
+        setForceDeleteAdvance(false);
         loadData();
       }
     } catch (err) {
-      alert(err.message || err.response?.data?.message || 'Could not delete advance receipt.');
+      setDeleteAdvanceError(err.message || err.response?.data?.message || 'Could not delete advance bill.');
+    } finally {
+      setDeletingAdvanceLoading(false);
     }
   };
 
@@ -268,17 +293,28 @@ const JewelleryCustomersPage = () => {
     }
   };
 
-  const handleDeleteCustomer = async (cust) => {
-    const hasBalance = (cust.advanceBalance || 0) > 0 || (cust.outstandingBalance || 0) > 0;
-    const msg = hasBalance
-      ? `${cust.name} still has ₹${Number(cust.advanceBalance || 0).toLocaleString('en-IN')} advance / ₹${Number(cust.outstandingBalance || 0).toLocaleString('en-IN')} due. Force delete this customer?`
-      : `Permanently delete jewellery customer "${cust.name}"?`;
-    if (!window.confirm(msg)) return;
+  const openDeleteCustomerModal = (cust) => {
+    setDeletingCustomer(cust);
+    setForceDeleteCustomer(false);
+    setDeleteCustomerError('');
+  };
+
+  const confirmDeleteCustomer = async () => {
+    if (!deletingCustomer) return;
     try {
-      await customerService.deleteCustomer(cust._id, hasBalance);
+      setDeletingCustomerLoading(true);
+      setDeleteCustomerError('');
+      await customerService.deleteCustomer(deletingCustomer._id, forceDeleteCustomer);
+      setDeletingCustomer(null);
+      setForceDeleteCustomer(false);
+      if (selectedCustomerForBills?._id === deletingCustomer._id) {
+        setSelectedCustomerForBills(null);
+      }
       loadData();
     } catch (err) {
-      alert(err.message || err.response?.data?.message || 'Could not delete customer.');
+      setDeleteCustomerError(err.message || err.response?.data?.message || 'Could not delete customer.');
+    } finally {
+      setDeletingCustomerLoading(false);
     }
   };
 
@@ -411,7 +447,7 @@ const JewelleryCustomersPage = () => {
               activeTab === 'ADVANCES' ? 'bg-white text-amber-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {isBengali ? `অগ্রিম রসিদ সমূহ (${advances.length})` : `Advance History (${advances.length})`}
+            {isBengali ? `ব্যক্তিগত অগ্রিম বিল (${advances.length})` : `Individual Advance Bills (${advances.length})`}
           </button>
         </div>
 
@@ -462,6 +498,9 @@ const JewelleryCustomersPage = () => {
                   customers.map((c) => {
                     const advBal = Number(c.advanceBalance || 0);
                     const dueBal = Number(c.outstandingBalance || 0);
+                    const custAdvances = advances.filter(
+                      (a) => String(a.customerId?._id || a.customerId) === String(c._id)
+                    );
                     return (
                       <tr key={c._id} className="hover:bg-amber-50/20 transition-colors">
                         <td className="py-3 px-4">
@@ -506,6 +545,17 @@ const JewelleryCustomersPage = () => {
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCustomerForBills(c)}
+                              className="px-2.5 py-1 text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-md inline-flex items-center gap-1"
+                              title="View Individual Advance Bills"
+                            >
+                              <Printer className="w-3 h-3" />
+                              {isBengali
+                                ? `অগ্রিম বিল (${custAdvances.length})`
+                                : `Adv Bills (${custAdvances.length})`}
+                            </button>
                             {canCreate && (
                               <>
                                 <button
@@ -515,7 +565,7 @@ const JewelleryCustomersPage = () => {
                                   title="Collect Advance Deposit"
                                 >
                                   <Wallet className="w-3 h-3" />
-                                  {isBengali ? 'অগ্রিম' : '+ Advance'}
+                                  {isBengali ? '+ অগ্রিম' : '+ Advance'}
                                 </button>
                                 <button
                                   type="button"
@@ -540,7 +590,7 @@ const JewelleryCustomersPage = () => {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleDeleteCustomer(c)}
+                                  onClick={() => openDeleteCustomerModal(c)}
                                   className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
                                   title="Delete Customer"
                                 >
@@ -621,17 +671,18 @@ const JewelleryCustomersPage = () => {
                             <button
                               type="button"
                               onClick={() => setPrintAdvance(adv)}
-                              className="p-1.5 text-amber-700 hover:bg-amber-50 rounded"
-                              title="Print Advance Receipt"
+                              className="px-2 py-1 text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded inline-flex items-center gap-1"
+                              title="Open & Print Individual Advance Bill"
                             >
-                              <Printer className="w-4 h-4" />
+                              <Printer className="w-3.5 h-3.5" />
+                              {isBengali ? 'বিল' : 'Bill'}
                             </button>
                             {canCreate && (
                               <button
                                 type="button"
                                 onClick={() => openEditAdvanceModal(adv)}
                                 className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded"
-                                title="Edit Advance"
+                                title="Edit Advance Bill"
                               >
                                 <Edit2 className="w-4 h-4" />
                               </button>
@@ -639,9 +690,9 @@ const JewelleryCustomersPage = () => {
                             {canManage && (
                               <button
                                 type="button"
-                                onClick={() => handleDeleteAdvance(adv)}
+                                onClick={() => openDeleteAdvanceModal(adv)}
                                 className="p-1.5 text-rose-600 hover:bg-rose-50 rounded"
-                                title="Delete Advance"
+                                title="Delete Advance Bill"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -811,7 +862,7 @@ const JewelleryCustomersPage = () => {
                   >
                     <option value="CASH">Cash (নগদ)</option>
                     <option value="UPI">UPI / GPay / PhonePe</option>
-                    <option value="BANK">Bank Transfer</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
                     <option value="CARD">Debit/Credit Card</option>
                   </select>
                 </div>
@@ -854,7 +905,7 @@ const JewelleryCustomersPage = () => {
                   {isBengali ? 'বাতিল' : 'Cancel'}
                 </Button>
                 <Button type="submit" disabled={submittingAdv} className="bg-amber-600 hover:bg-amber-700 text-white">
-                  {submittingAdv ? 'Saving...' : editingAdvanceId ? 'Update Advance' : 'Save & Print Receipt'}
+                  {submittingAdv ? 'Saving...' : editingAdvanceId ? 'Update Advance Bill' : 'Save & Open Advance Bill'}
                 </Button>
               </div>
             </form>
@@ -934,6 +985,352 @@ const JewelleryCustomersPage = () => {
           </div>
         </div>
       )}
+
+      {/* MODAL 3: INDIVIDUAL CUSTOMER ADVANCE BILLS VIEW */}
+      {selectedCustomerForBills && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-200 overflow-hidden my-auto">
+            <div className="flex items-center justify-between px-5 py-4 bg-amber-50 border-b border-amber-100">
+              <div>
+                <h2 className="font-bold text-slate-900 flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-amber-700" />
+                  {selectedCustomerForBills.name} — {isBengali ? 'ব্যক্তিগত অগ্রিম বিল' : 'Individual Advance Bills'}
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {selectedCustomerForBills.customerId} • {selectedCustomerForBills.mobileNumber || '—'} • {selectedCustomerForBills.address || '—'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCustomerForBills(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-amber-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+                <div>
+                  <span className="text-slate-500 block">Available Advance Balance</span>
+                  <strong className="font-mono text-base text-emerald-700">
+                    ₹{Number(selectedCustomerForBills.advanceBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-slate-500 block">Total Advance Deposited</span>
+                  <strong className="font-mono text-base text-slate-800">
+                    ₹{Number(selectedCustomerForBills.totalAdvanceDeposited || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                  </strong>
+                </div>
+                <div className="flex items-center justify-end col-span-2 sm:col-span-1">
+                  {canCreate && (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        const c = selectedCustomerForBills;
+                        setSelectedCustomerForBills(null);
+                        openCollectAdvanceModal(c);
+                      }}
+                      className="bg-amber-600 hover:bg-amber-700 text-white text-xs"
+                    >
+                      <Plus className="w-3.5 h-3.5 mr-1" />
+                      New Advance Bill
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {(() => {
+                const custList = advances.filter(
+                  (a) => String(a.customerId?._id || a.customerId) === String(selectedCustomerForBills._id)
+                );
+                if (custList.length === 0) {
+                  return (
+                    <div className="text-center py-8 text-slate-400 text-sm">
+                      {isBengali ? 'এই গ্রাহকের এখনও কোনো অগ্রিম বিল নেই।' : 'No individual advance bills found for this customer.'}
+                    </div>
+                  );
+                }
+                return (
+                  <div className="space-y-2.5">
+                    {custList.map((adv) => {
+                      const { formattedDate, formattedTime } = formatBillDateTime(adv.advanceDate, adv.createdAt);
+                      return (
+                        <div
+                          key={adv._id}
+                          className="p-3.5 rounded-xl border border-slate-200 bg-white hover:border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono font-bold text-amber-800 text-xs">{adv.receiptNumber}</span>
+                              <span className="text-[11px] text-slate-500">{formattedDate} • {formattedTime}</span>
+                              <span className="px-1.5 py-0.5 bg-slate-100 rounded text-[10px] font-bold uppercase text-slate-700">
+                                {adv.paymentMethod}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-700">
+                              {adv.purpose || 'Jewellery Order Booking Advance'}
+                              {adv.recordedBy?.name ? ` • By: ${adv.recordedBy.name}` : ''}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-2">
+                            <span className="font-mono font-black text-emerald-700 text-base mr-2">
+                              ₹{Number(adv.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                            </span>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setPrintAdvance(adv)}
+                              className="border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 text-xs"
+                            >
+                              <Printer className="w-3.5 h-3.5 mr-1" />
+                              Print Bill
+                            </Button>
+                            {canCreate && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedCustomerForBills(null);
+                                  openEditAdvanceModal(adv);
+                                }}
+                                className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded"
+                                title="Edit Advance Bill"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                            )}
+                            {canManage && (
+                              <button
+                                type="button"
+                                onClick={() => openDeleteAdvanceModal(adv)}
+                                className="p-1.5 text-rose-600 hover:bg-rose-50 rounded"
+                                title="Delete Advance Bill"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: CONDITIONAL DELETE ADVANCE BILL */}
+      {deletingAdvance && (() => {
+        const linkedCustomer =
+          typeof deletingAdvance.customerId === 'object' && deletingAdvance.customerId !== null
+            ? deletingAdvance.customerId
+            : customers.find((c) => String(c._id) === String(deletingAdvance.customerId));
+        const custAvailBal = Number(linkedCustomer?.advanceBalance || 0);
+        const alreadyUsed = custAvailBal + 0.01 < Number(deletingAdvance.amount || 0);
+        const usedAmt = Math.max(0, Number(deletingAdvance.amount || 0) - custAvailBal);
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden">
+              <div className="flex items-center justify-between px-5 py-4 bg-rose-50 border-b border-rose-200">
+                <h2 className="font-bold text-rose-900 flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-rose-600" />
+                  {isBengali ? 'অগ্রিম বিল ডিলিট নিশ্চিত করুন' : 'Delete Advance Bill'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => !deletingAdvanceLoading && setDeletingAdvance(null)}
+                  className="p-1 rounded-lg text-rose-400 hover:text-rose-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-5 space-y-4 text-xs">
+                {deleteAdvanceError && (
+                  <div className="p-3 rounded-lg bg-rose-100 border border-rose-300 text-rose-800 font-semibold">
+                    {deleteAdvanceError}
+                  </div>
+                )}
+
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Advance Bill No:</span>
+                    <strong className="font-mono text-amber-800">{deletingAdvance.receiptNumber}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Customer:</span>
+                    <strong className="text-slate-900">{deletingAdvance.customerName}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Advance Amount:</span>
+                    <strong className="font-mono text-emerald-700">
+                      ₹{Number(deletingAdvance.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Customer Available Advance:</span>
+                    <strong className="font-mono text-slate-800">
+                      ₹{custAvailBal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </strong>
+                  </div>
+                </div>
+
+                {alreadyUsed ? (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2">
+                    <div className="font-bold">
+                      Condition Alert: ₹{usedAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })} of this advance has already been adjusted in billing.
+                    </div>
+                    <p className="text-[11px] text-amber-800">
+                      Normally you should edit or delete the linked Jewellery bill first. If you still want to delete this advance receipt, enable force delete below.
+                    </p>
+                    <label className="flex items-center gap-2 pt-1 font-bold text-rose-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={forceDeleteAdvance}
+                        onChange={(e) => setForceDeleteAdvance(e.target.checked)}
+                        className="w-4 h-4 rounded text-rose-600"
+                      />
+                      <span>Force delete anyway (reset remaining balance to ₹0)</span>
+                    </label>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                    Condition OK: None of this advance has been spent yet. Deleting this bill will safely deduct ₹{Number(deletingAdvance.amount || 0).toLocaleString('en-IN')} from the customer's advance balance.
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDeletingAdvance(null)}
+                    disabled={deletingAdvanceLoading}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={deletingAdvanceLoading || (alreadyUsed && !forceDeleteAdvance)}
+                    onClick={confirmDeleteAdvance}
+                  >
+                    {deletingAdvanceLoading ? 'Deleting...' : 'Delete Advance Bill'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* MODAL 5: CONDITIONAL DELETE CUSTOMER */}
+      {deletingCustomer && (() => {
+        const custAdvancesCount = advances.filter(
+          (a) => String(a.customerId?._id || a.customerId) === String(deletingCustomer._id)
+        ).length;
+        const hasConditions =
+          (deletingCustomer.advanceBalance || 0) > 0 ||
+          (deletingCustomer.outstandingBalance || 0) > 0 ||
+          custAdvancesCount > 0 ||
+          (deletingCustomer.totalPurchasesAmount || 0) > 0;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-slate-200 overflow-hidden">
+              <div className="flex items-center justify-between px-5 py-4 bg-rose-50 border-b border-rose-200">
+                <h2 className="font-bold text-rose-900 flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-rose-600" />
+                  {isBengali ? 'গ্রাহক ডিলিট নিশ্চিত করুন' : 'Delete Jewellery Customer'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => !deletingCustomerLoading && setDeletingCustomer(null)}
+                  className="p-1 rounded-lg text-rose-400 hover:text-rose-700"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-5 space-y-4 text-xs">
+                {deleteCustomerError && (
+                  <div className="p-3 rounded-lg bg-rose-100 border border-rose-300 text-rose-800 font-semibold">
+                    {deleteCustomerError}
+                  </div>
+                )}
+
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Customer Name:</span>
+                    <strong className="text-slate-900">{deletingCustomer.name}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Advance Balance:</span>
+                    <strong className="font-mono text-emerald-700">
+                      ₹{Number(deletingCustomer.advanceBalance || 0).toLocaleString('en-IN')}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Bill Due Balance:</span>
+                    <strong className="font-mono text-rose-700">
+                      ₹{Number(deletingCustomer.outstandingBalance || 0).toLocaleString('en-IN')}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Advance Bills Recorded:</span>
+                    <strong className="font-mono">{custAdvancesCount}</strong>
+                  </div>
+                </div>
+
+                {hasConditions ? (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2">
+                    <div className="font-bold">
+                      Condition Alert: This customer has active balances or bill history.
+                    </div>
+                    <p className="text-[11px] text-amber-800">
+                      Deleting this customer will permanently delete their unredeemed advance records and unlink past jewellery bills.
+                    </p>
+                    <label className="flex items-center gap-2 pt-1 font-bold text-rose-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={forceDeleteCustomer}
+                        onChange={(e) => setForceDeleteCustomer(e.target.checked)}
+                        className="w-4 h-4 rounded text-rose-600"
+                      />
+                      <span>Confirm Force Delete Customer &amp; Linked Advances</span>
+                    </label>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                    Condition OK: Customer has ₹0 advance, ₹0 due, and no active bills. Ready to delete cleanly.
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDeletingCustomer(null)}
+                    disabled={deletingCustomerLoading}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    disabled={deletingCustomerLoading || (hasConditions && !forceDeleteCustomer)}
+                    onClick={confirmDeleteCustomer}
+                  >
+                    {deletingCustomerLoading ? 'Deleting...' : 'Delete Customer'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* PRINT ADVANCE RECEIPT MODAL */}
       <JewelleryAdvancePrintModal

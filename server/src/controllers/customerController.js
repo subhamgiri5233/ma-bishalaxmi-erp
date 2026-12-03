@@ -2,41 +2,78 @@ const Customer = require('../models/Customer');
 const Sale = require('../models/Sale');
 const Payment = require('../models/Payment');
 const JewelleryBill = require('../models/JewelleryBill');
+const JewelleryAdvance = require('../models/JewelleryAdvance');
 const { generateCustomerId } = require('../services/inventoryService');
 const { logAudit } = require('../services/auditService');
 
 let moduleSeparationChecked = false;
 
 /**
- * Ensures legacy Customer records without businessModule are cleanly assigned
- * to either 'JEWELLERY' or 'BUSINESS' without cross-module mixing.
+ * Ensures Customer records are cleanly assigned to 'JEWELLERY' or 'BUSINESS'
+ * without cross-module due mixing (including legacy or JCUST- prefixed accounts).
  */
 const ensureCustomerModuleSeparation = async () => {
   if (moduleSeparationChecked) return;
   try {
-    const untagged = await Customer.find({ businessModule: { $exists: false } }).select('_id customerId').lean();
-    if (untagged.length > 0) {
-      const untaggedIds = untagged.map((c) => c._id);
-      const [saleCustIds, jewelleryCustIds] = await Promise.all([
-        Sale.distinct('customerId', { customerId: { $in: untaggedIds } }),
-        JewelleryBill.distinct('customerId', { customerId: { $in: untaggedIds } })
+    // 1. Any JCUST- customer must always belong to JEWELLERY
+    await Customer.updateMany(
+      { customerId: { $regex: /^JCUST-/i }, businessModule: { $ne: 'JEWELLERY' } },
+      { $set: { businessModule: 'JEWELLERY' } }
+    );
+
+    // 2. Check customers with Jewellery bills/advances (or missing/default businessModule)
+    const [untagged, jewelleryBillCustIds, jewelleryAdvCustIds] = await Promise.all([
+      Customer.find({
+        $or: [
+          { businessModule: { $exists: false } },
+          { businessModule: null },
+          { businessModule: '' }
+        ]
+      })
+        .select('_id')
+        .lean(),
+      JewelleryBill.distinct('customerId', { customerId: { $ne: null } }),
+      JewelleryAdvance.distinct('customerId', { customerId: { $ne: null } })
+    ]);
+
+    const jewelleryLinkedIds = [
+      ...new Set([
+        ...jewelleryBillCustIds.map((id) => String(id)),
+        ...jewelleryAdvCustIds.map((id) => String(id))
+      ])
+    ];
+
+    const candidateIds = [
+      ...new Set([
+        ...untagged.map((c) => String(c._id)),
+        ...jewelleryLinkedIds
+      ])
+    ];
+
+    if (candidateIds.length > 0) {
+      const [saleCustIds] = await Promise.all([
+        Sale.distinct('customerId', { customerId: { $in: candidateIds } })
       ]);
 
       const saleSet = new Set(saleCustIds.map((id) => String(id)));
-      const jewellerySet = new Set(jewelleryCustIds.map((id) => String(id)));
+      const jewellerySet = new Set(jewelleryLinkedIds);
 
-      const jewelleryOnlyIds = untaggedIds.filter((id) => {
-        const sId = String(id);
-        return jewellerySet.has(sId) && !saleSet.has(sId);
-      });
-
-      const businessIds = untaggedIds.filter((id) => !jewelleryOnlyIds.some((jId) => String(jId) === String(id)));
+      const jewelleryOnlyIds = candidateIds.filter((id) => jewellerySet.has(id) && !saleSet.has(id));
+      const businessIds = untagged
+        .map((c) => String(c._id))
+        .filter((id) => !jewelleryOnlyIds.includes(id));
 
       if (jewelleryOnlyIds.length > 0) {
-        await Customer.updateMany({ _id: { $in: jewelleryOnlyIds } }, { $set: { businessModule: 'JEWELLERY' } });
+        await Customer.updateMany(
+          { _id: { $in: jewelleryOnlyIds }, businessModule: { $ne: 'JEWELLERY' } },
+          { $set: { businessModule: 'JEWELLERY' } }
+        );
       }
       if (businessIds.length > 0) {
-        await Customer.updateMany({ _id: { $in: businessIds } }, { $set: { businessModule: 'BUSINESS' } });
+        await Customer.updateMany(
+          { _id: { $in: businessIds } },
+          { $set: { businessModule: 'BUSINESS' } }
+        );
       }
     }
     moduleSeparationChecked = true;
@@ -359,15 +396,23 @@ const deleteCustomer = async (req, res, next) => {
     }
 
     const force = req.query.force === 'true' || req.body?.force === true;
-    const [activeSalesCount, jewelleryBillsCount] = await Promise.all([
+    const [activeSalesCount, jewelleryBillsCount, jewelleryAdvancesCount] = await Promise.all([
       Sale.countDocuments({ customerId: customer._id, status: { $ne: 'CANCELLED' } }),
-      JewelleryBill.countDocuments({ customerId: customer._id })
+      JewelleryBill.countDocuments({ customerId: customer._id }),
+      JewelleryAdvance.countDocuments({ customerId: customer._id })
     ]);
 
-    if (!force && (activeSalesCount > 0 || jewelleryBillsCount > 0 || (customer.outstandingBalance || 0) > 0)) {
+    if (
+      !force &&
+      (activeSalesCount > 0 ||
+        jewelleryBillsCount > 0 ||
+        jewelleryAdvancesCount > 0 ||
+        (customer.outstandingBalance || 0) > 0 ||
+        (customer.advanceBalance || 0) > 0)
+    ) {
       return res.status(400).json({
         success: false,
-        message: `Customer has ${activeSalesCount} active sale(s), ${jewelleryBillsCount} jewellery bill(s), and ₹${Number(customer.outstandingBalance || 0).toLocaleString('en-IN')} due balance. Confirm forced deletion if you still want to delete this customer.`,
+        message: `Customer has ${activeSalesCount} sale(s), ${jewelleryBillsCount} jewellery bill(s), ${jewelleryAdvancesCount} advance receipt(s), ₹${Number(customer.advanceBalance || 0).toLocaleString('en-IN')} advance, and ₹${Number(customer.outstandingBalance || 0).toLocaleString('en-IN')} due. Confirm forced deletion if you still want to delete this customer.`,
         error: 'CUSTOMER_HAS_TRANSACTIONS',
         hasTransactions: true
       });
@@ -377,7 +422,8 @@ const deleteCustomer = async (req, res, next) => {
       await Promise.all([
         Sale.updateMany({ customerId: customer._id }, { $set: { customerId: null } }),
         Payment.updateMany({ customerId: customer._id }, { $set: { customerId: null } }),
-        JewelleryBill.updateMany({ customerId: customer._id }, { $set: { customerId: null } })
+        JewelleryBill.updateMany({ customerId: customer._id }, { $set: { customerId: null } }),
+        JewelleryAdvance.deleteMany({ customerId: customer._id })
       ]);
     }
 
