@@ -801,6 +801,88 @@ const seedRealData = async (req, res, next) => {
   }
 };
 
+const deleteEmployee = async (req, res, next) => {
+  try {
+    const force = req.query.force === 'true' || req.body?.force === true;
+    const result = await fisheryService.deleteEmployee(
+      req.params.id,
+      force,
+      req.user,
+      req.ip,
+      req.get('user-agent')
+    );
+
+    res.status(200).json({
+      success: true,
+      message: `Employee '${result.fullName}' deleted successfully.`,
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deleteAttendance = async (req, res, next) => {
+  try {
+    const force = req.query.force === 'true' || req.body?.force === true;
+    const result = await fisheryService.deleteAttendanceRecord(
+      req.params.id,
+      force,
+      req.user,
+      req.ip,
+      req.get('user-agent')
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'Attendance log deleted and employee earnings recalculated.',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deletePayroll = async (req, res, next) => {
+  try {
+    const force = req.query.force === 'true' || req.body?.force === true;
+    const result = await fisheryService.deletePayrollStatement(
+      req.params.id,
+      force,
+      req.user,
+      req.ip,
+      req.get('user-agent')
+    );
+
+    res.status(200).json({
+      success: true,
+      message: 'Payroll statement deleted successfully.',
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const deletePayment = async (req, res, next) => {
+  try {
+    const result = await fisheryService.deletePaymentRecord(
+      req.params.id,
+      req.user,
+      req.ip,
+      req.get('user-agent')
+    );
+
+    res.status(200).json({
+      success: true,
+      message: `Payment receipt '${result.receiptNumber}' deleted and employee balance restored.`,
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   // Admin handlers
   getDashboardSummary,
@@ -810,15 +892,19 @@ module.exports = {
   updateEmployee,
   toggleEmployeeStatus,
   resetEmployeePassword,
+  deleteEmployee,
   getAttendance,
   getAttendanceMatrix,
   recordAttendance,
   recordBulkAttendance,
+  deleteAttendance,
   getPayroll,
   calculatePayroll,
   finalizePayroll,
+  deletePayroll,
   getPayments,
   recordPayment,
+  deletePayment,
   getAttendanceReport,
   getSalaryReport,
   seedRealData,

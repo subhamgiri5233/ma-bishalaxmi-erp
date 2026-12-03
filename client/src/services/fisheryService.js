@@ -31,6 +31,10 @@ export const fisheryService = {
     return api.post(`/fishery/employees/${id}/reset-password`, { newPassword });
   },
 
+  deleteEmployee: async (id, force = false) => {
+    return api.delete(`/fishery/employees/${id}`, { params: { force } });
+  },
+
   // Attendance
   getAttendance: async (params = {}) => {
     return api.get('/fishery/attendance', { params });
@@ -48,6 +52,10 @@ export const fisheryService = {
     return api.post('/fishery/attendance/bulk', data);
   },
 
+  deleteAttendance: async (id, force = false) => {
+    return api.delete(`/fishery/attendance/${id}`, { params: { force } });
+  },
+
   // Payroll & Salary
   getPayroll: async (params = {}) => {
     return api.get('/fishery/payroll', { params });
@@ -61,6 +69,10 @@ export const fisheryService = {
     return api.post(`/fishery/payroll/${id}/finalize`);
   },
 
+  deletePayroll: async (id, force = false) => {
+    return api.delete(`/fishery/payroll/${id}`, { params: { force } });
+  },
+
   // Payments
   getPayments: async (params = {}) => {
     return api.get('/fishery/payments', { params });
@@ -68,6 +80,10 @@ export const fisheryService = {
 
   recordPayment: async (data) => {
     return api.post('/fishery/payments', data);
+  },
+
+  deletePayment: async (id) => {
+    return api.delete(`/fishery/payments/${id}`);
   },
 
   // Reports

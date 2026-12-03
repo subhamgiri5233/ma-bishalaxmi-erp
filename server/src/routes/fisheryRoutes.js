@@ -69,6 +69,12 @@ router.post(
   requireModule('FISHERY'),
   fisheryController.resetEmployeePassword
 );
+router.delete(
+  '/employees/:id',
+  requireAdmin,
+  requireModule('FISHERY'),
+  fisheryController.deleteEmployee
+);
 
 // =========================================================================
 // 4. ATTENDANCE MANAGEMENT (ADMIN)
@@ -97,6 +103,12 @@ router.post(
   requireModule('FISHERY'),
   fisheryController.recordBulkAttendance
 );
+router.delete(
+  '/attendance/:id',
+  requireAdmin,
+  requireModule('FISHERY'),
+  fisheryController.deleteAttendance
+);
 
 // =========================================================================
 // 5. SALARY & PAYROLL (ADMIN)
@@ -119,6 +131,12 @@ router.post(
   requireModule('FISHERY'),
   fisheryController.finalizePayroll
 );
+router.delete(
+  '/payroll/:id',
+  requireAdmin,
+  requireModule('FISHERY'),
+  fisheryController.deletePayroll
+);
 
 // =========================================================================
 // 6. EMPLOYEE SALARY PAYMENTS (ADMIN)
@@ -134,6 +152,12 @@ router.post(
   requireAdmin,
   requireModule('FISHERY'),
   fisheryController.recordPayment
+);
+router.delete(
+  '/payments/:id',
+  requireAdmin,
+  requireModule('FISHERY'),
+  fisheryController.deletePayment
 );
 
 // =========================================================================

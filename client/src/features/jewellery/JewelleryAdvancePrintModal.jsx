@@ -204,12 +204,12 @@ _This advance amount can be adjusted against your future jewellery purchase._`;
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-start sm:justify-end">
             <div className="flex bg-slate-200/80 p-0.5 rounded-lg text-xs font-medium">
               <button
                 type="button"
                 onClick={() => setPrintFormat('COMPUTERIZED')}
-                className={`px-3 py-1.5 rounded-md transition-all flex items-center gap-1.5 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-all flex items-center gap-1.5 ${
                   printFormat === 'COMPUTERIZED'
                     ? 'bg-white text-amber-900 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-900'
@@ -222,7 +222,7 @@ _This advance amount can be adjusted against your future jewellery purchase._`;
               <button
                 type="button"
                 onClick={() => setPrintFormat('THERMAL')}
-                className={`px-3 py-1.5 rounded-md transition-all flex items-center gap-1.5 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-all flex items-center gap-1.5 ${
                   printFormat === 'THERMAL'
                     ? 'bg-white text-slate-900 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-900'
@@ -233,53 +233,55 @@ _This advance amount can be adjusted against your future jewellery purchase._`;
               </button>
             </div>
 
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleShareWhatsApp}
-              className="border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-            >
-              <MessageCircle className="w-4 h-4 mr-1.5 text-emerald-600" />
-              WhatsApp
-            </Button>
-
-            {printFormat === 'COMPUTERIZED' && (
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 variant="outline"
-                onClick={handleDownloadPdf}
-                disabled={downloading}
-                className="border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                onClick={handleShareWhatsApp}
+                className="border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
               >
-                {downloading ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Download className="w-4 h-4 mr-1.5" />}
-                Download PDF
+                <MessageCircle className="w-4 h-4 mr-1 text-emerald-600" />
+                WhatsApp
               </Button>
-            )}
 
-            <Button size="sm" onClick={handlePrint} className="bg-amber-700 hover:bg-amber-800 text-white">
-              <Printer className="w-4 h-4 mr-1.5" />
-              Print
-            </Button>
+              {printFormat === 'COMPUTERIZED' && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleDownloadPdf}
+                  disabled={downloading}
+                  className="border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                >
+                  {downloading ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Download className="w-4 h-4 mr-1" />}
+                  PDF
+                </Button>
+              )}
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
+              <Button size="sm" onClick={handlePrint} className="bg-amber-700 hover:bg-amber-800 text-white">
+                <Printer className="w-4 h-4 mr-1" />
+                Print
+              </Button>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </div>
 
         {/* PREVIEW AREA */}
         <div
           id="jewellery-advance-printable-root"
-          className="p-4 sm:p-6 bg-slate-100/70 max-h-[82vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-0 print:bg-white flex justify-center"
+          className="p-2.5 sm:p-6 bg-slate-100/70 max-h-[82vh] overflow-y-auto overflow-x-auto print:max-h-none print:overflow-visible print:p-0 print:bg-white flex justify-start sm:justify-center"
         >
           {printFormat === 'COMPUTERIZED' && (
             <div
               id="computerized-jewellery-advance"
-              className="w-full max-w-[740px] bg-white border border-[#8B5A2B] shadow-xl p-6 text-slate-900 relative"
+              className="w-full min-w-[300px] max-w-[740px] bg-white border border-[#8B5A2B] shadow-xl p-3.5 sm:p-6 text-slate-900 relative"
               style={{
                 backgroundColor: '#FFFFFF',
                 border: '1px solid #8B5A2B',

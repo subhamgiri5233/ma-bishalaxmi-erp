@@ -11,7 +11,8 @@ import {
   AlertCircle,
   CreditCard,
   Banknote,
-  Calendar
+  Calendar,
+  Trash2
 } from 'lucide-react';
 import { fisheryService } from '../../services/fisheryService';
 import Card from '../../components/common/Card';
@@ -47,6 +48,16 @@ const FisherySalaryPage = () => {
   });
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState('');
+
+  // Conditional Delete Modals (Payroll & Payment)
+  const [deletingPayroll, setDeletingPayroll] = useState(null);
+  const [forceDeletePayroll, setForceDeletePayroll] = useState(false);
+  const [deletePayrollError, setDeletePayrollError] = useState('');
+  const [deletePayrollLoading, setDeletePayrollLoading] = useState(false);
+
+  const [deletingPayment, setDeletingPayment] = useState(null);
+  const [deletePaymentError, setDeletePaymentError] = useState('');
+  const [deletePaymentLoading, setDeletePaymentLoading] = useState(false);
 
   const fetchEmployees = async () => {
     try {
@@ -353,9 +364,97 @@ const FisherySalaryPage = () => {
             </div>
           </Card>
 
-          {/* Payroll Table */}
+          {/* Payroll List & Table */}
           <Card className="overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Mobile Card View */}
+            <div className="lg:hidden divide-y divide-slate-100">
+              {loading ? (
+                <div className="py-8 text-center text-slate-400 text-xs">
+                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-cyan-600" />
+                  Loading payroll statements...
+                </div>
+              ) : payrollList.length === 0 ? (
+                <div className="py-8 text-center text-slate-400 text-xs">
+                  No payroll statements generated for this month yet.
+                </div>
+              ) : (
+                payrollList.map((p) => {
+                  const periodSpan = `${new Date(p.year, p.month - 1, 1).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} — ${new Date(p.year, p.month, 0).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}`;
+                  return (
+                    <div key={p._id} className="p-3.5 space-y-2.5 bg-white text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-mono font-bold text-cyan-800">{p.payrollNumber}</div>
+                          <div className="font-bold text-slate-900 text-sm">{p.employeeName}</div>
+                          <div className="text-[11px] text-slate-500">{p.employeeCode} • {periodSpan}</div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${
+                            p.paymentStatus === 'PAID'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : p.paymentStatus === 'PARTIALLY_PAID'
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : 'bg-rose-50 text-rose-700 border border-rose-200'
+                          }`}>
+                            {p.paymentStatus}
+                          </span>
+                          <div className="text-[10px] text-slate-500 mt-1">
+                            P: {p.presentDays} • HD: {p.halfDays} • A: {p.absentDays}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2 rounded-lg text-center">
+                        <div>
+                          <span className="text-[10px] text-slate-500 block">Earned</span>
+                          <strong className="font-mono text-slate-900">₹{p.grossEarned?.toLocaleString('en-IN')}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-emerald-700 block">Paid</span>
+                          <strong className="font-mono text-emerald-800">₹{p.amountPaid?.toLocaleString('en-IN')}</strong>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-rose-700 block">Due</span>
+                          <strong className="font-mono text-rose-700">₹{p.dueBalance?.toLocaleString('en-IN')}</strong>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <Button size="xs" variant="outline" onClick={() => handleOpenPaymentModal(p)}>
+                          Pay
+                        </Button>
+                        {!p.isFinalized ? (
+                          <button
+                            type="button"
+                            onClick={() => handleFinalizePayroll(p._id)}
+                            className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 text-[11px] font-semibold inline-flex items-center gap-1"
+                          >
+                            <Lock className="w-3 h-3" /> Finalize
+                          </button>
+                        ) : (
+                          <span className="px-2 py-1 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                            Locked
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingPayroll(p);
+                            setForceDeletePayroll(false);
+                            setDeletePayrollError('');
+                          }}
+                          className="ml-auto px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden lg:block overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold">
                   <tr>
@@ -479,6 +578,18 @@ const FisherySalaryPage = () => {
                                   Locked
                                 </span>
                               )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeletingPayroll(p);
+                                  setForceDeletePayroll(false);
+                                  setDeletePayrollError('');
+                                }}
+                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                title="Delete Payroll Slip"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -513,7 +624,53 @@ const FisherySalaryPage = () => {
             </Button>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Card View (Payments) */}
+          <div className="lg:hidden divide-y divide-slate-100">
+            {paymentLoading ? (
+              <div className="py-8 text-center text-slate-400 text-xs">Loading disbursement records...</div>
+            ) : paymentList.length === 0 ? (
+              <div className="py-8 text-center text-slate-400 text-xs">No payment disbursements recorded yet.</div>
+            ) : (
+              paymentList.map((pay) => {
+                const pDate = new Date(pay.paymentDate);
+                return (
+                  <div key={pay._id} className="p-3.5 space-y-2 bg-white text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-mono font-bold text-cyan-800">{pay.receiptNumber}</div>
+                        <div className="font-bold text-slate-900 text-sm">{pay.employeeName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {pDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} • {pay.paymentMode}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-black text-emerald-700 text-sm font-mono">
+                          ₹{pay.amount?.toLocaleString('en-IN')}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingPayment(pay);
+                            setDeletePaymentError('');
+                          }}
+                          className="mt-1 px-2 py-1 rounded text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" /> Delete
+                        </button>
+                      </div>
+                    </div>
+                    {(pay.utrNumber || pay.notes) && (
+                      <div className="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                        {pay.utrNumber ? `Ref: ${pay.utrNumber}` : ''} {pay.notes || ''}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold">
                 <tr>
@@ -524,19 +681,20 @@ const FisherySalaryPage = () => {
                   <th className="py-3 px-4">Payment Mode</th>
                   <th className="py-3 px-4">Reference / UTR</th>
                   <th className="py-3 px-4">Notes / Purpose</th>
+                  <th className="py-3 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {paymentLoading ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400">
+                    <td colSpan={8} className="py-8 text-center text-slate-400">
                       <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-cyan-600" />
                       Loading disbursement records...
                     </td>
                   </tr>
                 ) : paymentList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400">
+                    <td colSpan={8} className="py-8 text-center text-slate-400">
                       <p className="mb-2">No payment disbursements recorded yet.</p>
                       <Button
                         size="sm"
@@ -598,6 +756,19 @@ const FisherySalaryPage = () => {
                         </td>
                         <td className="py-3 px-4 text-slate-500 max-w-[200px] truncate">
                           {pay.notes || '-'}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeletingPayment(pay);
+                              setDeletePaymentError('');
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            title="Delete Payment Receipt"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </td>
                       </tr>
                     );
@@ -725,6 +896,168 @@ const FisherySalaryPage = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Conditional Delete Payroll Modal */}
+      {deletingPayroll && (() => {
+        const isProtected = deletingPayroll.isFinalized || (deletingPayroll.amountPaid || 0) > 0;
+        return (
+          <Modal
+            isOpen={Boolean(deletingPayroll)}
+            onClose={() => !deletePayrollLoading && setDeletingPayroll(null)}
+            title={i18n.language === 'bn' ? 'পেরোল স্লিপ ডিলিট করুন' : 'Delete Payroll Statement'}
+          >
+            <div className="space-y-4 text-xs">
+              {deletePayrollError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{deletePayrollError}</span>
+                </div>
+              )}
+
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Payroll No:</span>
+                  <strong className="font-mono text-cyan-800">{deletingPayroll.payrollNumber}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Employee:</span>
+                  <strong className="text-slate-900">{deletingPayroll.employeeName}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Net Payable / Paid:</span>
+                  <strong className="font-mono">
+                    ₹{Number(deletingPayroll.netPayable || 0).toLocaleString('en-IN')} / ₹{Number(deletingPayroll.amountPaid || 0).toLocaleString('en-IN')}
+                  </strong>
+                </div>
+              </div>
+
+              {isProtected ? (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2">
+                  <div className="font-bold">
+                    Condition Alert: This payroll slip is {deletingPayroll.isFinalized ? 'finalized (locked)' : 'open'} with ₹{Number(deletingPayroll.amountPaid || 0).toLocaleString('en-IN')} recorded paid.
+                  </div>
+                  <label className="flex items-center gap-2 font-bold text-rose-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={forceDeletePayroll}
+                      onChange={(e) => setForceDeletePayroll(e.target.checked)}
+                      className="w-4 h-4 rounded text-rose-600"
+                    />
+                    <span>Force delete payroll slip anyway (payment receipts stay in ledger)</span>
+                  </label>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                  Condition OK: Draft payroll has ₹0 paid and is unlocked. Safe to delete.
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDeletingPayroll(null)}
+                  disabled={deletePayrollLoading}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={deletePayrollLoading}
+                  disabled={isProtected && !forceDeletePayroll}
+                  onClick={async () => {
+                    try {
+                      setDeletePayrollLoading(true);
+                      setDeletePayrollError('');
+                      await fisheryService.deletePayroll(deletingPayroll._id, forceDeletePayroll);
+                      setDeletingPayroll(null);
+                      setForceDeletePayroll(false);
+                      fetchPayroll();
+                    } catch (err) {
+                      setDeletePayrollError(err.message || err.response?.data?.message || 'Failed to delete payroll slip.');
+                    } finally {
+                      setDeletePayrollLoading(false);
+                    }
+                  }}
+                >
+                  Delete Payroll
+                </Button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
+
+      {/* Delete Salary Payment Modal */}
+      {deletingPayment && (
+        <Modal
+          isOpen={Boolean(deletingPayment)}
+          onClose={() => !deletePaymentLoading && setDeletingPayment(null)}
+          title={i18n.language === 'bn' ? 'বেতন রসিদ ডিলিট করুন' : 'Delete Salary Payment Receipt'}
+        >
+          <div className="space-y-4 text-xs">
+            {deletePaymentError && (
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{deletePaymentError}</span>
+              </div>
+            )}
+
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Receipt No:</span>
+                <strong className="font-mono text-cyan-800">{deletingPayment.receiptNumber}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Employee:</span>
+                <strong className="text-slate-900">{deletingPayment.employeeName}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Amount Paid:</span>
+                <strong className="font-mono text-emerald-700">₹{Number(deletingPayment.amount || 0).toLocaleString('en-IN')}</strong>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
+              Deleting this disbursement deducts ₹{Number(deletingPayment.amount || 0).toLocaleString('en-IN')} from the employee&apos;s paid total and updates any linked payroll slip.
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeletingPayment(null)}
+                disabled={deletePaymentLoading}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={deletePaymentLoading}
+                onClick={async () => {
+                  try {
+                    setDeletePaymentLoading(true);
+                    setDeletePaymentError('');
+                    await fisheryService.deletePayment(deletingPayment._id);
+                    setDeletingPayment(null);
+                    fetchPayments();
+                    fetchPayroll();
+                    fetchEmployees();
+                  } catch (err) {
+                    setDeletePaymentError(err.message || err.response?.data?.message || 'Failed to delete payment.');
+                  } finally {
+                    setDeletePaymentLoading(false);
+                  }
+                }}
+              >
+                Delete Payment
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };

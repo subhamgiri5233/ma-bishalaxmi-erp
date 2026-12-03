@@ -354,7 +354,7 @@ const JewelleryCustomersPage = () => {
       </div>
 
       {/* KPI Summary Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <Card className="p-4 border-l-4 border-l-amber-500 bg-gradient-to-br from-amber-50/60 to-white">
           <div className="flex justify-between items-start">
             <div>
@@ -471,8 +471,114 @@ const JewelleryCustomersPage = () => {
       {/* TAB 1: CUSTOMERS DIRECTORY */}
       {activeTab === 'CUSTOMERS' && (
         <Card className="overflow-hidden border-slate-200">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          {/* Mobile Card View */}
+          <div className="lg:hidden divide-y divide-slate-100">
+            {loading && customers.length === 0 ? (
+              <div className="py-10 text-center text-slate-400 text-sm">Loading customers...</div>
+            ) : customers.length === 0 ? (
+              <div className="py-10 text-center text-slate-400 text-sm">
+                {isBengali ? 'কোনো জুয়েলারি গ্রাহক পাওয়া যায়নি।' : 'No jewellery customers found.'}
+              </div>
+            ) : (
+              customers.map((c) => {
+                const advBal = Number(c.advanceBalance || 0);
+                const dueBal = Number(c.outstandingBalance || 0);
+                const custAdvances = advances.filter(
+                  (a) => String(a.customerId?._id || a.customerId) === String(c._id)
+                );
+                return (
+                  <div key={c._id} className="p-3.5 space-y-2.5 bg-white">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-slate-900 text-sm">{c.name}</div>
+                        <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1 mt-0.5">
+                          <span className="font-mono text-amber-700 font-semibold">{c.customerId}</span>
+                          {c.mobileNumber && <span>• {c.mobileNumber}</span>}
+                        </div>
+                        {c.address && (
+                          <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span>{c.address}</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-right shrink-0">
+                        {advBal > 0 && (
+                          <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-black font-mono bg-emerald-100 text-emerald-800 border border-emerald-200">
+                            Adv: ₹{advBal.toLocaleString('en-IN')}
+                          </span>
+                        )}
+                        {dueBal > 0 && (
+                          <div className="text-[11px] font-bold font-mono text-rose-600 mt-0.5">
+                            Due: ₹{dueBal.toLocaleString('en-IN')}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                      <span>Purchases: <strong className="font-mono text-slate-800">₹{Number(c.totalPurchasesAmount || 0).toLocaleString('en-IN')}</strong></span>
+                      <span>Advance Bills: <strong className="font-mono text-amber-800">{custAdvances.length}</strong></span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCustomerForBills(c)}
+                        className="px-2.5 py-1.5 text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-lg inline-flex items-center gap-1"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        {isBengali ? `অগ্রিম বিল (${custAdvances.length})` : `Adv Bills (${custAdvances.length})`}
+                      </button>
+                      {canCreate && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => openCollectAdvanceModal(c)}
+                            className="px-2.5 py-1.5 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg inline-flex items-center gap-1"
+                          >
+                            <Wallet className="w-3.5 h-3.5" />
+                            + Advance
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/jewellery/billing?customerId=${c._id}`)}
+                            className="px-2.5 py-1.5 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg inline-flex items-center gap-1"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Bill
+                          </button>
+                        </>
+                      )}
+                      {canManage && (
+                        <div className="ml-auto flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openCustomerModal(c)}
+                            className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg border border-slate-200"
+                            title="Edit Customer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openDeleteCustomerModal(c)}
+                            className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg border border-rose-200"
+                            title="Delete Customer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto">
+            <table className="w-full min-w-[880px] text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   <th className="py-3 px-4">{isBengali ? 'গ্রাহক ও ঠিকানা' : 'Customer & Address'}</th>
@@ -543,38 +649,40 @@ const JewelleryCustomersPage = () => {
                             <span className="text-slate-400">₹0</span>
                           )}
                         </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => setSelectedCustomerForBills(c)}
-                              className="px-2.5 py-1 text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-md inline-flex items-center gap-1"
+                              className="px-2.5 py-1 text-[11px] font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 rounded-md inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                               title="View Individual Advance Bills"
                             >
-                              <Printer className="w-3 h-3" />
-                              {isBengali
-                                ? `অগ্রিম বিল (${custAdvances.length})`
-                                : `Adv Bills (${custAdvances.length})`}
+                              <Printer className="w-3 h-3 shrink-0" />
+                              <span>
+                                {isBengali
+                                  ? `অগ্রিম বিল (${custAdvances.length})`
+                                  : `Adv Bills (${custAdvances.length})`}
+                              </span>
                             </button>
                             {canCreate && (
                               <>
                                 <button
                                   type="button"
                                   onClick={() => openCollectAdvanceModal(c)}
-                                  className="px-2.5 py-1 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-md inline-flex items-center gap-1"
+                                  className="px-2.5 py-1 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-md inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                   title="Collect Advance Deposit"
                                 >
-                                  <Wallet className="w-3 h-3" />
-                                  {isBengali ? '+ অগ্রিম' : '+ Advance'}
+                                  <Wallet className="w-3 h-3 shrink-0" />
+                                  <span>{isBengali ? '+ অগ্রিম' : '+ Advance'}</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => navigate(`/jewellery/billing?customerId=${c._id}`)}
-                                  className="px-2.5 py-1 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-md inline-flex items-center gap-1"
+                                  className="px-2.5 py-1 text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-md inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                                   title="Make Jewellery Bill"
                                 >
-                                  <FileText className="w-3 h-3" />
-                                  {isBengali ? 'বিল' : 'Bill'}
+                                  <FileText className="w-3 h-3 shrink-0" />
+                                  <span>{isBengali ? 'বিল' : 'Bill'}</span>
                                 </button>
                               </>
                             )}
@@ -583,7 +691,7 @@ const JewelleryCustomersPage = () => {
                                 <button
                                   type="button"
                                   onClick={() => openCustomerModal(c)}
-                                  className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded"
+                                  className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded shrink-0"
                                   title="Edit Customer"
                                 >
                                   <Edit2 className="w-3.5 h-3.5" />
@@ -591,7 +699,7 @@ const JewelleryCustomersPage = () => {
                                 <button
                                   type="button"
                                   onClick={() => openDeleteCustomerModal(c)}
-                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded"
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded shrink-0"
                                   title="Delete Customer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -613,8 +721,78 @@ const JewelleryCustomersPage = () => {
       {/* TAB 2: ADVANCE BOOKING HISTORY */}
       {activeTab === 'ADVANCES' && (
         <Card className="overflow-hidden border-slate-200">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          {/* Mobile Card View */}
+          <div className="lg:hidden divide-y divide-slate-100">
+            {loading && advances.length === 0 ? (
+              <div className="py-10 text-center text-slate-400 text-sm">Loading advances...</div>
+            ) : advances.length === 0 ? (
+              <div className="py-10 text-center text-slate-400 text-sm">
+                {isBengali ? 'এখনও কোনো অগ্রিম রসিদ নথিভুক্ত হয়নি।' : 'No customer advances recorded yet.'}
+              </div>
+            ) : (
+              advances.map((adv) => {
+                const { formattedDate, formattedTime } = formatBillDateTime(adv.advanceDate, adv.createdAt);
+                return (
+                  <div key={adv._id} className="p-3.5 space-y-2 bg-white">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="font-mono font-bold text-amber-800 text-xs">{adv.receiptNumber}</span>
+                        <div className="font-bold text-slate-900 text-sm mt-0.5">{adv.customerName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {adv.customerMobile || '—'} • {adv.address || adv.customerId?.address || '—'}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-mono font-black text-emerald-700 text-sm">
+                          ₹{Number(adv.amount || 0).toLocaleString('en-IN')}
+                        </div>
+                        <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 font-bold text-[10px] text-slate-700 uppercase mt-0.5">
+                          {adv.paymentMethod}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-slate-600 flex flex-wrap justify-between gap-1 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                      <span>{adv.purpose || 'General Advance'}</span>
+                      <span className="text-slate-500">{formattedDate} • {formattedTime}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setPrintAdvance(adv)}
+                        className="px-2.5 py-1.5 text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 rounded-lg inline-flex items-center gap-1"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        Print Bill
+                      </button>
+                      {canCreate && (
+                        <button
+                          type="button"
+                          onClick={() => openEditAdvanceModal(adv)}
+                          className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg border border-slate-200"
+                          title="Edit Advance Bill"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => openDeleteAdvanceModal(adv)}
+                          className="ml-auto p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg border border-rose-200"
+                          title="Delete Advance Bill"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto">
+            <table className="w-full min-w-[880px] text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                   <th className="py-3 px-4">{isBengali ? 'রসিদ নং ও তারিখ' : 'Receipt # & Date'}</th>

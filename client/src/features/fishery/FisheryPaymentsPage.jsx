@@ -8,7 +8,9 @@ import {
   Banknote,
   RefreshCw,
   Eye,
-  Printer
+  Printer,
+  Trash2,
+  AlertCircle
 } from 'lucide-react';
 import { fisheryService } from '../../services/fisheryService';
 import Card from '../../components/common/Card';
@@ -30,8 +32,11 @@ const FisheryPaymentsPage = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
-  // View Receipt Modal
+  // View & Delete Receipt Modals
   const [selectedPayment, setSelectedPayment] = useState(null);
+  const [deletingPayment, setDeletingPayment] = useState(null);
+  const [deletePayError, setDeletePayError] = useState('');
+  const [deletePayLoading, setDeletePayLoading] = useState(false);
 
   const fetchEmployees = async () => {
     try {
@@ -176,9 +181,61 @@ const FisheryPaymentsPage = () => {
         </div>
       </Card>
 
-      {/* Payments Table */}
+      {/* Payments List & Table */}
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="lg:hidden divide-y divide-slate-100">
+          {loading ? (
+            <div className="py-8 text-center text-slate-400 text-xs">
+              <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-cyan-600" />
+              Loading payment records...
+            </div>
+          ) : payments.length === 0 ? (
+            <div className="py-8 text-center text-slate-400 text-xs">No payment records found.</div>
+          ) : (
+            payments.map((p) => (
+              <div key={p._id} className="p-3.5 space-y-2 bg-white text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-mono font-bold text-cyan-800">{p.receiptNumber}</div>
+                    <div className="font-bold text-slate-900 text-sm">{p.employeeName}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {new Date(p.paymentDate).toLocaleDateString(i18n.language === 'bn' ? 'bn-IN' : 'en-IN')} • {p.paymentMode}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-bold text-emerald-700 text-sm font-mono">₹{p.amount.toLocaleString('en-IN')}</div>
+                    {p.utrNumber && <div className="text-[10px] font-mono text-slate-500 mt-0.5">{p.utrNumber}</div>}
+                  </div>
+                </div>
+                {p.notes && (
+                  <div className="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">{p.notes}</div>
+                )}
+                <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPayment(p)}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" /> View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeletingPayment(p);
+                      setDeletePayError('');
+                    }}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 inline-flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold">
               <tr>
@@ -238,14 +295,27 @@ const FisheryPaymentsPage = () => {
                       {p.notes || '-'}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPayment(p)}
-                        className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                        title="View Receipt"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPayment(p)}
+                          className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                          title="View Receipt"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingPayment(p);
+                            setDeletePayError('');
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="Delete Payment Receipt"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -302,6 +372,74 @@ const FisheryPaymentsPage = () => {
             <div className="flex justify-end pt-2">
               <Button type="button" variant="outline" onClick={() => setSelectedPayment(null)}>
                 Close
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete Payment Confirmation Modal */}
+      {deletingPayment && (
+        <Modal
+          isOpen={Boolean(deletingPayment)}
+          onClose={() => !deletePayLoading && setDeletingPayment(null)}
+          title={i18n.language === 'bn' ? 'পেমেন্ট রসিদ ডিলিট করুন' : 'Delete Salary Payment Receipt'}
+        >
+          <div className="space-y-4 text-xs">
+            {deletePayError && (
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{deletePayError}</span>
+              </div>
+            )}
+
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Receipt No:</span>
+                <strong className="font-mono text-cyan-800">{deletingPayment.receiptNumber}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Employee:</span>
+                <strong className="text-slate-900">{deletingPayment.employeeName}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Amount:</span>
+                <strong className="font-mono text-emerald-700">₹{Number(deletingPayment.amount || 0).toLocaleString('en-IN')}</strong>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
+              Deleting this receipt will deduct ₹{Number(deletingPayment.amount || 0).toLocaleString('en-IN')} from the employee&apos;s paid total, restore their outstanding due balance, and update any linked payroll statement.
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeletingPayment(null)}
+                disabled={deletePayLoading}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={deletePayLoading}
+                onClick={async () => {
+                  try {
+                    setDeletePayLoading(true);
+                    setDeletePayError('');
+                    await fisheryService.deletePayment(deletingPayment._id);
+                    setDeletingPayment(null);
+                    fetchPayments();
+                  } catch (err) {
+                    setDeletePayError(err.message || err.response?.data?.message || 'Failed to delete payment.');
+                  } finally {
+                    setDeletePayLoading(false);
+                  }
+                }}
+              >
+                Delete Receipt
               </Button>
             </div>
           </div>

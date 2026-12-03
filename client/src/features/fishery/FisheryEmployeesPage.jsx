@@ -15,7 +15,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Receipt,
-  Clock
+  Clock,
+  Trash2
 } from 'lucide-react';
 import { fisheryService } from '../../services/fisheryService';
 import Card from '../../components/common/Card';
@@ -48,6 +49,10 @@ const FisheryEmployeesPage = () => {
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [editingEmployee, setEditingEmployee] = useState(null);
   const [resettingEmployee, setResettingEmployee] = useState(null);
+  const [deletingEmployee, setDeletingEmployee] = useState(null);
+  const [forceDeleteEmp, setForceDeleteEmp] = useState(false);
+  const [deleteEmpError, setDeleteEmpError] = useState('');
+  const [deleteEmpLoading, setDeleteEmpLoading] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState('');
@@ -288,9 +293,113 @@ const FisheryEmployeesPage = () => {
         </div>
       </Card>
 
-      {/* Employees Table */}
+      {/* Employees List & Table */}
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile Card View */}
+        <div className="lg:hidden divide-y divide-slate-100">
+          {loading ? (
+            <div className="py-8 text-center text-slate-400 text-xs">
+              <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-cyan-600" />
+              Loading employees...
+            </div>
+          ) : employees.length === 0 ? (
+            <div className="py-8 text-center text-slate-400 text-xs">
+              No fishery employees found matching criteria.
+            </div>
+          ) : (
+            employees.map((emp) => (
+              <div key={emp._id} className="p-3.5 space-y-2.5 bg-white text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-slate-900 text-sm">{emp.fullName}</div>
+                    <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
+                      <span className="font-mono text-cyan-700 font-semibold">{emp.employeeCode}</span>
+                      <span>•</span>
+                      <span>{emp.designation}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">{emp.mobileNumber}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <Badge variant={emp.status === 'ACTIVE' ? 'success' : 'default'}>
+                      {emp.status}
+                    </Badge>
+                    <div className="text-[11px] font-bold text-slate-800 mt-1">
+                      ₹{emp.baseRate?.toLocaleString('en-IN')}{emp.salaryType === 'DAILY_WAGE' ? '/day' : '/mo'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 bg-slate-50 p-2 rounded-lg text-center">
+                  <div>
+                    <span className="text-[10px] text-slate-500 block">Earned</span>
+                    <strong className="font-mono text-slate-900">₹{(emp.totalEarnedSalary || 0).toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-emerald-700 block">Paid</span>
+                    <strong className="font-mono text-emerald-800">₹{(emp.totalPaidAmount || 0).toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-rose-700 block">Due</span>
+                    <strong className="font-mono text-rose-700">₹{(emp.outstandingBalance || 0).toLocaleString('en-IN')}</strong>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleViewProfile(emp)}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 inline-flex items-center gap-1"
+                  >
+                    <Eye className="w-3.5 h-3.5" /> Profile
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(emp)}
+                    className="p-1.5 rounded-lg text-slate-600 border border-slate-200 hover:bg-slate-100"
+                    title="Edit"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResettingEmployee(emp);
+                      setNewPassword('');
+                    }}
+                    className="p-1.5 rounded-lg text-slate-600 border border-slate-200 hover:bg-slate-100"
+                    title="Reset Password"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleStatus(emp)}
+                    className={`p-1.5 rounded-lg border ${
+                      emp.status === 'ACTIVE' ? 'text-amber-700 border-amber-200 bg-amber-50' : 'text-emerald-700 border-emerald-200 bg-emerald-50'
+                    }`}
+                    title={emp.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                  >
+                    <Power className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeletingEmployee(emp);
+                      setForceDeleteEmp(false);
+                      setDeleteEmpError('');
+                    }}
+                    className="ml-auto px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 inline-flex items-center gap-1"
+                    title="Delete Employee"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Delete
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold">
               <tr>
@@ -406,6 +515,18 @@ const FisheryEmployeesPage = () => {
                         >
                           <Power className="w-4 h-4" />
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingEmployee(emp);
+                            setForceDeleteEmp(false);
+                            setDeleteEmpError('');
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="Delete Employee"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -430,7 +551,7 @@ const FisheryEmployeesPage = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               label={i18n.language === 'bn' ? 'কর্মীর পূর্ণ নাম *' : 'Full Name *'}
               placeholder="e.g. Bimal Mondal"
@@ -448,7 +569,7 @@ const FisheryEmployeesPage = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 {i18n.language === 'bn' ? 'কাজের পদবী *' : 'Designation *'}
@@ -476,7 +597,7 @@ const FisheryEmployeesPage = () => {
             <div className="text-xs font-bold text-slate-700 uppercase tracking-wider">
               {i18n.language === 'bn' ? 'বেতন ও পারিশ্রমিক কাঠামো' : 'Wage & Salary Structure'}
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   {i18n.language === 'bn' ? 'বেতনের ধরণ *' : 'Salary Type *'}
@@ -503,7 +624,7 @@ const FisheryEmployeesPage = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input
               type="password"
               label={i18n.language === 'bn' ? 'প্রাথমিক লগইন পাসওয়ার্ড' : 'Initial Login Password'}
@@ -562,7 +683,7 @@ const FisheryEmployeesPage = () => {
               onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
               required
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   {i18n.language === 'bn' ? 'পদবী *' : 'Designation *'}
@@ -719,6 +840,109 @@ const FisheryEmployeesPage = () => {
           </div>
         </Modal>
       )}
+
+      {/* Conditional Delete Employee Modal */}
+      {deletingEmployee && (() => {
+        const hasHistory =
+          (deletingEmployee.totalEarnedSalary || 0) > 0 ||
+          (deletingEmployee.totalPaidAmount || 0) > 0 ||
+          (deletingEmployee.outstandingBalance || 0) > 0;
+
+        const handleConfirmDeleteEmployee = async () => {
+          try {
+            setDeleteEmpLoading(true);
+            setDeleteEmpError('');
+            await fisheryService.deleteEmployee(deletingEmployee._id, forceDeleteEmp);
+            setDeletingEmployee(null);
+            setForceDeleteEmp(false);
+            fetchEmployees();
+          } catch (err) {
+            setDeleteEmpError(err.message || err.response?.data?.message || 'Failed to delete employee.');
+          } finally {
+            setDeleteEmpLoading(false);
+          }
+        };
+
+        return (
+          <Modal
+            isOpen={Boolean(deletingEmployee)}
+            onClose={() => !deleteEmpLoading && setDeletingEmployee(null)}
+            title={i18n.language === 'bn' ? 'মৎস্য কর্মী ডিলিট নিশ্চিত করুন' : 'Delete Fishery Employee'}
+          >
+            <div className="space-y-4 text-xs">
+              {deleteEmpError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{deleteEmpError}</span>
+                </div>
+              )}
+
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Employee:</span>
+                  <strong className="text-slate-900">{deletingEmployee.fullName} ({deletingEmployee.employeeCode})</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Total Earned:</span>
+                  <strong className="font-mono">₹{Number(deletingEmployee.totalEarnedSalary || 0).toLocaleString('en-IN')}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Total Paid:</span>
+                  <strong className="font-mono text-emerald-700">₹{Number(deletingEmployee.totalPaidAmount || 0).toLocaleString('en-IN')}</strong>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Outstanding Due:</span>
+                  <strong className="font-mono text-rose-700">₹{Number(deletingEmployee.outstandingBalance || 0).toLocaleString('en-IN')}</strong>
+                </div>
+              </div>
+
+              {hasHistory ? (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 space-y-2">
+                  <div className="font-bold">
+                    Condition Alert: This employee has recorded earnings/payments.
+                  </div>
+                  <p className="text-[11px] text-amber-800">
+                    Deleting this employee will permanently delete their portal login, attendance logs, payroll slips, and payment receipts.
+                  </p>
+                  <label className="flex items-center gap-2 font-bold text-rose-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={forceDeleteEmp}
+                      onChange={(e) => setForceDeleteEmp(e.target.checked)}
+                      className="w-4 h-4 rounded text-rose-600"
+                    />
+                    <span>Confirm Force Delete Employee &amp; All Linked Records</span>
+                  </label>
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                  Condition OK: Employee has no earnings or dues. Deleting will cleanly remove their profile and portal login.
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDeletingEmployee(null)}
+                  disabled={deleteEmpLoading}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  loading={deleteEmpLoading}
+                  disabled={hasHistory && !forceDeleteEmp}
+                  onClick={handleConfirmDeleteEmployee}
+                >
+                  Delete Employee
+                </Button>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 };

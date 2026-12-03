@@ -350,9 +350,71 @@ const JewelleryInvoicesPage = () => {
           )}
         </div>
 
-        {/* INDIVIDUAL ADVANCE BILLS TABLE */}
+        {/* INDIVIDUAL ADVANCE BILLS TABLE & MOBILE CARDS */}
         {activeTab === 'ADVANCES' ? (
-          <div className="mt-4 overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
+          <div className="mt-4">
+            {/* Mobile Card View */}
+            <div className="lg:hidden divide-y divide-slate-100">
+              {loading ? (
+                <div className="text-center py-10 text-slate-400 text-xs">Loading advance bills...</div>
+              ) : advances.length === 0 ? (
+                <div className="text-center py-10 text-slate-400 text-xs">
+                  {isBengali ? 'কোনো অগ্রিম বিল পাওয়া যায়নি।' : 'No individual advance bills found.'}
+                </div>
+              ) : (
+                advances.map((adv) => {
+                  const { formattedDate, formattedTime } = formatBillDateTime(adv.advanceDate, adv.createdAt);
+                  return (
+                    <div key={adv._id} className="p-3.5 space-y-2 bg-white text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-mono font-bold text-amber-800">{adv.receiptNumber}</div>
+                          <div className="font-bold text-slate-900 text-sm">{adv.customerName}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {adv.address || adv.customerId?.address || '—'} {adv.customerMobile ? `• ${adv.customerMobile}` : ''}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-mono font-black text-emerald-700 text-sm">
+                            ₹{Number(adv.amount || 0).toLocaleString('en-IN')}
+                          </div>
+                          <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold uppercase text-slate-700 mt-0.5">
+                            {adv.paymentMethod}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap justify-between gap-1 text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                        <span>{adv.purpose || 'Jewellery Order Advance'}</span>
+                        <span>{formattedDate} • {formattedTime}</span>
+                      </div>
+                      <div className="flex items-center justify-end gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAdvanceForPrint(adv)}
+                          className="px-2.5 py-1.5 text-[11px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg inline-flex items-center gap-1"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-amber-700" />
+                          {isBengali ? 'বিল প্রিন্ট' : 'Advance Bill'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeletingAdvance(adv);
+                            setForceDeleteAdv(false);
+                            setDeleteAdvError('');
+                          }}
+                          className="px-2.5 py-1.5 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-lg inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden lg:block overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
             {loading ? (
               <div className="text-center py-12 text-slate-400 text-xs">Loading advance bills...</div>
             ) : advances.length === 0 ? (
@@ -435,10 +497,114 @@ const JewelleryInvoicesPage = () => {
                 </tbody>
               </table>
             )}
+            </div>
           </div>
         ) : (
-        /* Bills Table */
-        <div className="mt-4 overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
+        /* Ornament Bills Mobile Cards + Desktop Table */
+        <div className="mt-4">
+          <div className="lg:hidden divide-y divide-slate-100">
+            {loading ? (
+              <div className="text-center py-10 text-slate-400 text-xs">Loading bills...</div>
+            ) : bills.length === 0 ? (
+              <div className="text-center py-10 text-slate-400 text-xs">
+                {isBengali ? 'কোনো জুয়েলারি বিল পাওয়া যায়নি।' : 'No jewellery bills found.'}
+              </div>
+            ) : (
+              bills.map((b) => (
+                <div key={b._id} className="p-3.5 space-y-2.5 bg-white text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-mono font-bold text-amber-950">{b.billNumber}</div>
+                      <div className="font-bold text-slate-900 text-sm">{b.customerName}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {b.address || b.village || '—'} {b.customerMobile ? `• ${b.customerMobile}` : ''}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        b.paymentStatus === 'PAID'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : b.paymentStatus === 'PARTIAL'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-rose-100 text-rose-800'
+                      }`}>
+                        {b.paymentStatus}
+                      </span>
+                      <div className="text-[10px] text-slate-500 mt-1">
+                        {new Date(b.billDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-slate-700 truncate bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                    {b.items?.map((it) => it.ornamentType).join(', ') || '—'} ({Number(b.totalNetGoldWeight || 0).toFixed(3)}g)
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center bg-amber-50/40 p-2 rounded-lg">
+                    <div>
+                      <span className="text-[10px] text-slate-500 block">Total</span>
+                      <strong className="font-mono text-slate-900">₹{Number(b.finalBillAmount || 0).toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-emerald-700 block">Paid</span>
+                      <strong className="font-mono text-emerald-800">₹{Number(b.instantPaidAmount || 0).toLocaleString('en-IN')}</strong>
+                      {Number(b.advanceAdjusted || 0) > 0 && (
+                        <div className="text-[9px] text-teal-700 font-bold">+Adv ₹{Number(b.advanceAdjusted).toLocaleString('en-IN')}</div>
+                      )}
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-rose-700 block">Due</span>
+                      <strong className="font-mono text-rose-700">₹{Number(b.remainingDueAmount || 0).toLocaleString('en-IN')}</strong>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    {b.remainingDueAmount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBillForPayDue(b);
+                          setPayAmount(String(b.remainingDueAmount));
+                          setPayDueModalOpen(true);
+                        }}
+                        className="px-2.5 py-1.5 text-[11px] font-bold text-rose-700 bg-rose-50 rounded-lg border border-rose-200"
+                      >
+                        {isBengali ? 'বাকি নিন' : 'Pay Due'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBillForPrint(b)}
+                      className="px-2.5 py-1.5 text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg inline-flex items-center gap-1"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-amber-700" /> Print
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/jewellery/billing?edit=${b._id}`, { state: { editBill: b } })}
+                      className="p-1.5 text-blue-700 bg-blue-50 border border-blue-200 rounded-lg"
+                      title={isBengali ? 'ইনভয়েস এডিট করুন' : 'Edit Invoice'}
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeleteError('');
+                        setDeletingBill(b);
+                      }}
+                      className="ml-auto p-1.5 text-rose-600 bg-rose-50 border border-rose-200 rounded-lg"
+                      title={isBengali ? 'ইনভয়েস ডিলিট করুন' : 'Delete Invoice'}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
           {loading ? (
             <div className="text-center py-12 text-slate-400 text-xs">Loading bills...</div>
           ) : bills.length === 0 ? (
@@ -566,6 +732,7 @@ const JewelleryInvoicesPage = () => {
               </tbody>
             </table>
           )}
+          </div>
         </div>
         )}
       </Card>

@@ -13,7 +13,8 @@ import {
   Calendar,
   Grid,
   List,
-  AlertCircle
+  AlertCircle,
+  Trash2
 } from 'lucide-react';
 import { fisheryService } from '../../services/fisheryService';
 import Card from '../../components/common/Card';
@@ -42,6 +43,10 @@ const FisheryAttendancePage = () => {
   // Modals
   const [isSingleModalOpen, setIsSingleModalOpen] = useState(false);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
+  const [deletingAttendance, setDeletingAttendance] = useState(null);
+  const [forceDeleteAtt, setForceDeleteAtt] = useState(false);
+  const [deleteAttError, setDeleteAttError] = useState('');
+  const [deleteAttLoading, setDeleteAttLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -363,7 +368,70 @@ const FisheryAttendancePage = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Card View (List Mode) */}
+          <div className="lg:hidden divide-y divide-slate-100">
+            {attendanceRecords.length === 0 ? (
+              <div className="py-8 px-4 text-center text-slate-400 text-xs">
+                <p className="mb-2">No attendance records found for this filter.</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSeedRealData}
+                  loading={seedingLoading}
+                  icon={RefreshCw}
+                  className="text-cyan-700 border-cyan-300 hover:bg-cyan-50"
+                >
+                  {i18n.language === 'bn' ? 'রিয়েল হাজিরা ডেটা লোড করুন' : 'Load Real Attendance Records'}
+                </Button>
+              </div>
+            ) : (
+              attendanceRecords.map((r) => {
+                const rDate = new Date(r.attendanceDate);
+                return (
+                  <div key={r._id} className="p-3.5 space-y-2 bg-white text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-slate-900 text-sm">{r.employeeName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {rDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} ({rDate.toLocaleDateString('en-US', { weekday: 'short' })}) • {r.employeeCode}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${
+                          r.status === 'PRESENT'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : r.status === 'HALF_DAY'
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : r.status === 'LEAVE'
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : 'bg-rose-50 text-rose-700 border border-rose-200'
+                        }`}>
+                          {r.status}
+                        </span>
+                        <div className="font-mono font-bold text-slate-900 mt-1">₹{r.wageEarned} ({r.wageMultiplier}x)</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-[11px] text-slate-500 truncate pr-2">{r.notes || '—'}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeletingAttendance(r);
+                          setForceDeleteAtt(false);
+                          setDeleteAttError('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 inline-flex items-center gap-1 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-center text-[11px] border-collapse">
               <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 uppercase font-bold">
                 <tr>
@@ -575,7 +643,70 @@ const FisheryAttendancePage = () => {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Mobile Card View (List Mode) */}
+          <div className="lg:hidden divide-y divide-slate-100">
+            {attendanceRecords.length === 0 ? (
+              <div className="py-8 px-4 text-center text-slate-400 text-xs">
+                <p className="mb-2">No attendance records found for this filter.</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSeedRealData}
+                  loading={seedingLoading}
+                  icon={RefreshCw}
+                  className="text-cyan-700 border-cyan-300 hover:bg-cyan-50"
+                >
+                  {i18n.language === 'bn' ? 'রিয়েল হাজিরা ডেটা লোড করুন' : 'Load Real Attendance Records'}
+                </Button>
+              </div>
+            ) : (
+              attendanceRecords.map((r) => {
+                const rDate = new Date(r.attendanceDate);
+                return (
+                  <div key={r._id} className="p-3.5 space-y-2 bg-white text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-bold text-slate-900 text-sm">{r.employeeName}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {rDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} ({rDate.toLocaleDateString('en-US', { weekday: 'short' })}) • {r.employeeCode}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold ${
+                          r.status === 'PRESENT'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : r.status === 'HALF_DAY'
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : r.status === 'LEAVE'
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : 'bg-rose-50 text-rose-700 border border-rose-200'
+                        }`}>
+                          {r.status}
+                        </span>
+                        <div className="font-mono font-bold text-slate-900 mt-1">₹{r.wageEarned} ({r.wageMultiplier}x)</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-0.5">
+                      <span className="text-[11px] text-slate-500 truncate pr-2">{r.notes || '—'}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeletingAttendance(r);
+                          setForceDeleteAtt(false);
+                          setDeleteAttError('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 inline-flex items-center gap-1 shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" /> Delete
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <div className="hidden lg:block overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase font-semibold">
                 <tr>
@@ -585,12 +716,13 @@ const FisheryAttendancePage = () => {
                   <th className="py-2.5 px-4">Multiplier</th>
                   <th className="py-2.5 px-4">Earned (₹)</th>
                   <th className="py-2.5 px-4">Notes</th>
+                  <th className="py-2.5 px-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {attendanceRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                    <td colSpan={7} className="py-8 text-center text-slate-400">
                       <p className="mb-2">No attendance records found for this filter.</p>
                       <Button
                         size="sm"
@@ -643,6 +775,20 @@ const FisheryAttendancePage = () => {
                         <td className="py-2.5 px-4 font-mono">{r.wageMultiplier}x</td>
                         <td className="py-2.5 px-4 font-bold text-slate-900">₹{r.wageEarned}</td>
                         <td className="py-2.5 px-4 text-slate-400">{r.notes || '-'}</td>
+                        <td className="py-2.5 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDeletingAttendance(r);
+                              setForceDeleteAtt(false);
+                              setDeleteAttError('');
+                            }}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            title="Delete Attendance Record"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
                       </tr>
                     );
                   })
@@ -840,6 +986,89 @@ const FisheryAttendancePage = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Conditional Delete Attendance Modal */}
+      {deletingAttendance && (
+        <Modal
+          isOpen={Boolean(deletingAttendance)}
+          onClose={() => !deleteAttLoading && setDeletingAttendance(null)}
+          title={i18n.language === 'bn' ? 'হাজিরা রেকর্ড ডিলিট করুন' : 'Delete Attendance Record'}
+        >
+          <div className="space-y-4 text-xs">
+            {deleteAttError && (
+              <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 space-y-2">
+                <div className="flex items-center gap-2 font-semibold">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{deleteAttError}</span>
+                </div>
+                <label className="flex items-center gap-2 font-bold text-rose-800 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={forceDeleteAtt}
+                    onChange={(e) => setForceDeleteAtt(e.target.checked)}
+                    className="w-4 h-4 rounded text-rose-600"
+                  />
+                  <span>Force delete anyway (recalculate employee salary)</span>
+                </label>
+              </div>
+            )}
+
+            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Employee:</span>
+                <strong className="text-slate-900">{deletingAttendance.employeeName} ({deletingAttendance.employeeCode})</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Date:</span>
+                <strong className="text-slate-900">
+                  {new Date(deletingAttendance.attendanceDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Status &amp; Wage Earned:</span>
+                <strong className="font-mono text-emerald-700">{deletingAttendance.status} (₹{deletingAttendance.wageEarned})</strong>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
+              Deleting this attendance log automatically deducts ₹{deletingAttendance.wageEarned} from the employee&apos;s earned salary and updates their balance. If that month&apos;s payroll is already finalized, a confirmation check is required.
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setDeletingAttendance(null)}
+                disabled={deleteAttLoading}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={deleteAttLoading}
+                onClick={async () => {
+                  try {
+                    setDeleteAttLoading(true);
+                    setDeleteAttError('');
+                    await fisheryService.deleteAttendance(deletingAttendance._id, forceDeleteAtt);
+                    setDeletingAttendance(null);
+                    setForceDeleteAtt(false);
+                    fetchListRecords();
+                    fetchMatrix();
+                  } catch (err) {
+                    setDeleteAttError(err.message || err.response?.data?.message || 'Could not delete attendance record.');
+                  } finally {
+                    setDeleteAttLoading(false);
+                  }
+                }}
+              >
+                Delete Record
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };

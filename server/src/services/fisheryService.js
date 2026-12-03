@@ -589,16 +589,228 @@ const recordPayment = async ({
   return payment;
 };
 
+/**
+ * 10. Delete Fishery Employee (with condition protection + cascade cleanup on force=true)
+ */
+const deleteEmployee = async (id, force = false, user, ipAddress, userAgent) => {
+  const employee = await FisheryEmployee.findById(id);
+  if (!employee) {
+    const error = new Error('Fishery employee not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const [attendanceCount, payrollCount, paymentCount] = await Promise.all([
+    FisheryAttendance.countDocuments({ employeeId: employee._id }),
+    FisheryPayroll.countDocuments({ employeeId: employee._id }),
+    FisheryPayment.countDocuments({ employeeId: employee._id })
+  ]);
+
+  const hasOutstanding = (employee.outstandingBalance || 0) > 0;
+  const hasRecords = attendanceCount > 0 || payrollCount > 0 || paymentCount > 0 || hasOutstanding;
+
+  if (!force && hasRecords) {
+    const error = new Error(
+      `Employee '${employee.fullName}' has ${attendanceCount} attendance log(s), ${payrollCount} payroll(s), ${paymentCount} payment(s), and ₹${Number(employee.outstandingBalance || 0).toLocaleString('en-IN')} due balance. Confirm forced deletion if you want to remove the employee and all linked records.`
+    );
+    error.statusCode = 400;
+    error.code = 'EMPLOYEE_HAS_RECORDS';
+    throw error;
+  }
+
+  await Promise.all([
+    FisheryAttendance.deleteMany({ employeeId: employee._id }),
+    FisheryPayroll.deleteMany({ employeeId: employee._id }),
+    FisheryPayment.deleteMany({ employeeId: employee._id }),
+    employee.userId ? User.findByIdAndDelete(employee.userId) : Promise.resolve()
+  ]);
+
+  await FisheryEmployee.findByIdAndDelete(employee._id);
+
+  await logAudit({
+    userId: user._id,
+    userName: user.name,
+    action: 'FISHERY_EMPLOYEE_DELETED',
+    entityType: 'FisheryEmployee',
+    entityId: employee._id,
+    details: {
+      employeeCode: employee.employeeCode,
+      fullName: employee.fullName,
+      forced: force,
+      deletedCounts: { attendanceCount, payrollCount, paymentCount }
+    },
+    ipAddress,
+    userAgent
+  });
+
+  return { employeeId: employee._id, fullName: employee.fullName };
+};
+
+/**
+ * 11. Delete Attendance Record (checks finalized payroll condition + recalculates employee earnings)
+ */
+const deleteAttendanceRecord = async (id, force = false, user, ipAddress, userAgent) => {
+  const attendance = await FisheryAttendance.findById(id);
+  if (!attendance) {
+    const error = new Error('Attendance record not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const d = new Date(attendance.attendanceDate);
+  const month = d.getUTCMonth() + 1;
+  const year = d.getUTCFullYear();
+
+  const finalizedPayroll = await FisheryPayroll.findOne({
+    employeeId: attendance.employeeId,
+    month,
+    year,
+    isFinalized: true
+  });
+
+  if (finalizedPayroll && !force) {
+    const error = new Error(
+      `Payroll for ${month}/${year} (${finalizedPayroll.payrollNumber}) is already finalized. Confirm force delete to remove this attendance log and recalculate employee salary.`
+    );
+    error.statusCode = 400;
+    error.code = 'ATTENDANCE_IN_FINALIZED_PAYROLL';
+    throw error;
+  }
+
+  await FisheryAttendance.findByIdAndDelete(attendance._id);
+  await recalculateEmployeeEarnings(attendance.employeeId);
+
+  await logAudit({
+    userId: user._id,
+    userName: user.name,
+    action: 'FISHERY_ATTENDANCE_DELETED',
+    entityType: 'FisheryAttendance',
+    entityId: attendance._id,
+    details: {
+      employeeCode: attendance.employeeCode,
+      employeeName: attendance.employeeName,
+      attendanceDate: attendance.attendanceDate,
+      status: attendance.status,
+      wageEarned: attendance.wageEarned,
+      forced: force
+    },
+    ipAddress,
+    userAgent
+  });
+
+  return { attendanceId: attendance._id };
+};
+
+/**
+ * 12. Delete Payroll Statement (protects finalized or paid slips unless force=true)
+ */
+const deletePayrollStatement = async (id, force = false, user, ipAddress, userAgent) => {
+  const payroll = await FisheryPayroll.findById(id);
+  if (!payroll) {
+    const error = new Error('Payroll statement not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if ((payroll.isFinalized || (payroll.amountPaid || 0) > 0) && !force) {
+    const error = new Error(
+      `Payroll '${payroll.payrollNumber}' is ${payroll.isFinalized ? 'finalized' : 'unfinalized'} and has ₹${Number(payroll.amountPaid || 0).toLocaleString('en-IN')} paid. Confirm forced deletion to remove this slip (payments remain in employee ledger).`
+    );
+    error.statusCode = 400;
+    error.code = 'PAYROLL_PROTECTED';
+    throw error;
+  }
+
+  await FisheryPayment.updateMany({ payrollId: payroll._id }, { $set: { payrollId: null } });
+  await FisheryPayroll.findByIdAndDelete(payroll._id);
+
+  await logAudit({
+    userId: user._id,
+    userName: user.name,
+    action: 'FISHERY_PAYROLL_DELETED',
+    entityType: 'FisheryPayroll',
+    entityId: payroll._id,
+    details: {
+      payrollNumber: payroll.payrollNumber,
+      employeeName: payroll.employeeName,
+      month: payroll.month,
+      year: payroll.year,
+      forced: force
+    },
+    ipAddress,
+    userAgent
+  });
+
+  return { payrollId: payroll._id };
+};
+
+/**
+ * 13. Delete Fishery Salary Payment (reverses employee paid/outstanding balance & linked payroll)
+ */
+const deletePaymentRecord = async (id, user, ipAddress, userAgent) => {
+  const payment = await FisheryPayment.findById(id);
+  if (!payment) {
+    const error = new Error('Fishery payment receipt not found.');
+    error.statusCode = 404;
+    throw error;
+  }
+
+  const payAmt = Number(payment.amount || 0);
+
+  if (payment.payrollId) {
+    const payroll = await FisheryPayroll.findById(payment.payrollId);
+    if (payroll) {
+      payroll.amountPaid = Math.max(0, Number(((payroll.amountPaid || 0) - payAmt).toFixed(2)));
+      payroll.dueBalance = Math.max(0, Number((payroll.netPayable - payroll.amountPaid).toFixed(2)));
+      payroll.paymentStatus =
+        payroll.dueBalance <= 0 ? 'PAID' : payroll.amountPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID';
+      await payroll.save();
+    }
+  }
+
+  await FisheryPayment.findByIdAndDelete(payment._id);
+
+  const employee = await FisheryEmployee.findById(payment.employeeId);
+  if (employee) {
+    employee.totalPaidAmount = Math.max(0, Number(((employee.totalPaidAmount || 0) - payAmt).toFixed(2)));
+    employee.outstandingBalance = Number(((employee.totalEarnedSalary || 0) - employee.totalPaidAmount).toFixed(2));
+    const latestPay = await FisheryPayment.findOne({ employeeId: employee._id }).sort({ paymentDate: -1 }).lean();
+    employee.lastPaymentDate = latestPay ? latestPay.paymentDate : null;
+    await employee.save();
+  }
+
+  await logAudit({
+    userId: user._id,
+    userName: user.name,
+    action: 'FISHERY_PAYMENT_DELETED',
+    entityType: 'FisheryPayment',
+    entityId: payment._id,
+    details: {
+      receiptNumber: payment.receiptNumber,
+      employeeName: payment.employeeName,
+      amount: payAmt
+    },
+    ipAddress,
+    userAgent
+  });
+
+  return { paymentId: payment._id, receiptNumber: payment.receiptNumber };
+};
+
 module.exports = {
   createEmployee,
   updateEmployee,
   toggleEmployeeStatus,
   resetEmployeePassword,
+  deleteEmployee,
   recordAttendance,
   recordBulkAttendance,
+  deleteAttendanceRecord,
   calculateMonthlyPayroll,
   finalizePayroll,
+  deletePayrollStatement,
   recordPayment,
+  deletePaymentRecord,
   recalculateEmployeeEarnings
 };
 
