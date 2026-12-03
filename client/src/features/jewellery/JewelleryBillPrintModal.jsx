@@ -113,6 +113,8 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
   const items = bill.items || [];
   const isDue = bill.remainingDueAmount && bill.remainingDueAmount > 0;
   const hasOldGold = bill.oldGoldExchange && bill.oldGoldExchange.hasExchange;
+  const advanceAdjustedAmt = Number(bill.advanceAdjusted || 0);
+  const hasAdvanceAdjusted = advanceAdjustedAmt > 0;
   const billedByName =
     bill.recordedBy?.name ||
     (user?._id && (bill.recordedBy === user._id || bill.recordedBy?._id === user._id) ? user.name : '') ||
@@ -120,7 +122,11 @@ const JewelleryBillPrintModal = ({ isOpen, onClose, bill }) => {
 
   // Calculate UPI Intent QR URL
   const upiId = '8927797623@slc';
-  const upiPayableAmount = Math.round(isDue ? Number(bill.remainingDueAmount) : Number(bill.finalBillAmount || 0));
+  const upiPayableAmount = Math.round(
+    isDue
+      ? Number(bill.remainingDueAmount)
+      : Math.max(0, Number(bill.finalBillAmount || 0) - advanceAdjustedAmt)
+  );
   const upiIntent = `upi://pay?pa=${upiId}&pn=Maa%20Bishalaxmi%20Jewellery&am=${upiPayableAmount}&tn=Bill%20${bill.billNumber}&cu=INR`;
   const upiQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(upiIntent)}`;
 
@@ -139,7 +145,7 @@ Your computerized jewellery bill has been generated:
 💍 *Ornaments:* ${items.map((i) => i.ornamentType).join(', ')}
 ⚖️ *Total Net Gold:* ${Number(bill.totalNetGoldWeight || 0).toFixed(3)}g
 💰 *Total Bill:* ₹${Number(bill.finalBillAmount || 0).toLocaleString('en-IN')}
-💵 *Paid Amount:* ₹${Number(bill.instantPaidAmount || 0).toLocaleString('en-IN')}
+${hasAdvanceAdjusted ? `💼 *Advance Adjusted:* -₹${advanceAdjustedAmt.toLocaleString('en-IN')}\n` : ''}💵 *Paid Amount:* ₹${Number(bill.instantPaidAmount || 0).toLocaleString('en-IN')}
 ${isDue ? `⚠️ *Remaining Due Balance:* ₹${Number(bill.remainingDueAmount).toLocaleString('en-IN')}` : '✅ *Payment Status:* Paid in Full'}
 
 _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
@@ -451,7 +457,7 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                           Address:
                         </span>
                         <span style={{ color: '#0f172a', wordBreak: 'break-word' }}>
-                          {bill.village || '—'}
+                          {bill.address || bill.village || '—'}
                         </span>
                       </td>
                       <td>
@@ -622,8 +628,8 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                   </span>
                 </div>
 
-                {/* OLD GOLD / PAYMENT BREAKDOWN STRIP */}
-                {(hasOldGold || isDue || bill.discountAmount > 0) && (
+                {/* OLD GOLD / ADVANCE / PAYMENT BREAKDOWN STRIP */}
+                {(hasOldGold || hasAdvanceAdjusted || isDue || bill.discountAmount > 0) && (
                   <div
                     style={{
                       marginTop: '10px',
@@ -649,6 +655,15 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                         <span style={{ fontSize: '10px', color: '#64748b', marginLeft: '4px' }}>
                           ({bill.oldGoldExchange.grossWeight}g {bill.oldGoldExchange.description || ''})
                         </span>
+                      </div>
+                    )}
+
+                    {hasAdvanceAdjusted && (
+                      <div style={{ fontWeight: 600, color: '#065f46' }}>
+                        <span>Advance Adjusted: </span>
+                        <strong style={{ fontFamily: 'monospace' }}>
+                          -₹{advanceAdjustedAmt.toLocaleString('en-IN')}
+                        </strong>
                       </div>
                     )}
 
@@ -774,6 +789,12 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                     <span>{bill.customerMobile}</span>
                   </div>
                 )}
+                {(bill.address || bill.village) && (
+                  <div className="flex justify-between gap-2">
+                    <span className="shrink-0">ADDRESS:</span>
+                    <span className="text-right leading-snug break-words">{bill.address || bill.village}</span>
+                  </div>
+                )}
                 {billedByName && (
                   <div className="flex justify-between">
                     <span>BILLED BY:</span>
@@ -847,6 +868,13 @@ _Thank you for choosing Maa Bishalaxmi Jewellery Works!_`;
                   <span>FINAL TOTAL:</span>
                   <span>₹{Number(bill.finalBillAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
+
+                {hasAdvanceAdjusted && (
+                  <div className="flex justify-between text-slate-700">
+                    <span>ADVANCE ADJ:</span>
+                    <span className="font-bold">-₹{advanceAdjustedAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
 
                 <div className="flex justify-between">
                   <span>PAID AMOUNT:</span>

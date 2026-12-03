@@ -279,6 +279,11 @@ const jewelleryBillSchema = new mongoose.Schema(
       required: true,
       min: 0
     },
+    advanceAdjusted: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
     instantPaidAmount: {
       type: Number,
       default: 0,

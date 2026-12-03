@@ -50,6 +50,7 @@ const JewelleryBillingPage = () => {
   const location = useLocation();
   const isBengali = i18n.language === 'bn';
   const editBillId = searchParams.get('edit') || '';
+  const preselectCustomerId = searchParams.get('customerId') || '';
 
   // Live Daily Rates
   const [rates, setRates] = useState({
@@ -77,7 +78,7 @@ const JewelleryBillingPage = () => {
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerMobile, setNewCustomerMobile] = useState('');
-  const [newCustomerVillage, setNewCustomerVillage] = useState('');
+  const [newCustomerAddress, setNewCustomerAddress] = useState('');
   const [customerPan, setCustomerPan] = useState('');
   const [customerAadhaar, setCustomerAadhaar] = useState('');
   const [billDate, setBillDate] = useState(new Date().toISOString().split('T')[0]);
@@ -117,6 +118,7 @@ const JewelleryBillingPage = () => {
   // Financials - clean without pre-fills
   const [discountAmount, setDiscountAmount] = useState('');
   const [applyGst, setApplyGst] = useState(false); // Default off
+  const [advanceAdjusted, setAdvanceAdjusted] = useState('');
   const [instantPaidAmount, setInstantPaidAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('CASH');
   const [transactionRef, setTransactionRef] = useState('');
@@ -140,12 +142,12 @@ const JewelleryBillingPage = () => {
       setCustomerSelectionType('NEW');
       setNewCustomerName(bill.customerName || '');
       setNewCustomerMobile(bill.customerMobile || '');
-      setNewCustomerVillage(bill.village || bill.address || '');
+      setNewCustomerAddress(bill.address || bill.village || '');
     } else {
       setCustomerSelectionType('WALKIN');
       setNewCustomerName(bill.customerName || '');
       setNewCustomerMobile(bill.customerMobile || '');
-      setNewCustomerVillage(bill.village || bill.address || '');
+      setNewCustomerAddress(bill.address || bill.village || '');
     }
 
     setCustomerPan(bill.customerPan || '');
@@ -154,6 +156,7 @@ const JewelleryBillingPage = () => {
     setBillType(bill.billType || 'CASH_MEMO');
     setApplyGst(Number(bill.taxRatePercentage || 0) > 0);
     setDiscountAmount(bill.discountAmount ? String(bill.discountAmount) : '');
+    setAdvanceAdjusted(bill.advanceAdjusted ? String(bill.advanceAdjusted) : '');
     setInstantPaidAmount(bill.instantPaidAmount !== undefined ? String(bill.instantPaidAmount) : '');
     setPaymentMethod(bill.paymentMethod || 'CASH');
     setTransactionRef(bill.transactionRef || '');
@@ -221,8 +224,12 @@ const JewelleryBillingPage = () => {
         });
     } else {
       setEditingBill(null);
+      if (preselectCustomerId) {
+        setCustomerSelectionType('EXISTING');
+        setSelectedCustomerId(preselectCustomerId);
+      }
     }
-  }, [editBillId]);
+  }, [editBillId, preselectCustomerId]);
 
   const fetchRates = async () => {
     try {
@@ -363,8 +370,25 @@ const JewelleryBillingPage = () => {
   const taxAmount = applyGst ? Number(((taxableBase * 3) / 100).toFixed(2)) : 0;
   const finalGrandTotal = Math.max(0, Number((taxableBase + taxAmount - oldGoldCredit).toFixed(2)));
 
+  const sameBillPrevAdv =
+    editingBill &&
+    customerSelectionType === 'EXISTING' &&
+    selectedCustomerId &&
+    (editingBill.customerId?._id === selectedCustomerId || editingBill.customerId === selectedCustomerId)
+      ? Number(editingBill.advanceAdjusted || 0)
+      : 0;
+  const availableCustomerAdvance =
+    customerSelectionType === 'EXISTING' && selectedJewelleryCustomer
+      ? Number((Number(selectedJewelleryCustomer.advanceBalance || 0) + sameBillPrevAdv).toFixed(2))
+      : 0;
+  const maxAllowedAdvance = Number(Math.min(finalGrandTotal, availableCustomerAdvance).toFixed(2));
+  const rawRequestedAdvance = customerSelectionType === 'EXISTING' ? Math.max(0, Number(advanceAdjusted) || 0) : 0;
+  const numAdvanceAdjusted = Number(Math.min(maxAllowedAdvance, rawRequestedAdvance).toFixed(2));
+  const remainingAdvanceAfterBill = Math.max(0, Number((availableCustomerAdvance - numAdvanceAdjusted).toFixed(2)));
+
+  const netPayableAfterAdvance = Math.max(0, Number((finalGrandTotal - numAdvanceAdjusted).toFixed(2)));
   const numPaid = Number(instantPaidAmount) || 0;
-  const remainingDue = Math.max(0, Number((finalGrandTotal - numPaid).toFixed(2)));
+  const remainingDue = Math.max(0, Number((netPayableAfterAdvance - numPaid).toFixed(2)));
 
   // Save Rates
   const handleSaveRates = async (e) => {
@@ -412,6 +436,15 @@ const JewelleryBillingPage = () => {
       }
     }
 
+    if (rawRequestedAdvance > availableCustomerAdvance + 0.01) {
+      setFormError(
+        isBengali
+          ? `সমন্বয়কৃত অগ্রিম (₹${rawRequestedAdvance}) গ্রাহকের উপলব্ধ অগ্রিমের (₹${availableCustomerAdvance}) চেয়ে বেশি হতে পারে না`
+          : `Advance adjustment (₹${rawRequestedAdvance}) cannot exceed available advance balance (₹${availableCustomerAdvance})`
+      );
+      return;
+    }
+
     if (numPaid > 0 && paymentMethod !== 'CASH' && !transactionRef.trim()) {
       setFormError(isBengali ? 'অনলাইন/UPI পেমেন্টের জন্য রেফারেন্স/UTR নম্বর আবশ্যক' : 'Transaction Ref/UTR is required for Online/UPI payment');
       return;
@@ -424,7 +457,7 @@ const JewelleryBillingPage = () => {
         customerId: customerSelectionType === 'EXISTING' ? selectedCustomerId : undefined,
         customerName: customerSelectionType === 'EXISTING' ? undefined : (newCustomerName.trim() || 'সাধারণ গ্রাহক (Walk-in)'),
         customerMobile: customerSelectionType === 'EXISTING' ? undefined : newCustomerMobile.trim(),
-        village: customerSelectionType === 'EXISTING' ? undefined : newCustomerVillage.trim(),
+        address: customerSelectionType === 'EXISTING' ? undefined : newCustomerAddress.trim(),
         customerPan: customerPan.trim(),
         customerAadhaar: customerAadhaar.trim(),
         billDate,
@@ -455,6 +488,7 @@ const JewelleryBillingPage = () => {
         },
         discountAmount: numDiscount,
         taxRatePercentage: applyGst ? 3 : 0,
+        advanceAdjusted: numAdvanceAdjusted,
         instantPaidAmount: numPaid,
         paymentMethod,
         transactionRef,
@@ -479,9 +513,10 @@ const JewelleryBillingPage = () => {
         setSelectedCustomerId('');
         setNewCustomerName('');
         setNewCustomerMobile('');
-        setNewCustomerVillage('');
+        setNewCustomerAddress('');
         setCustomerPan('');
         setCustomerAadhaar('');
+        setAdvanceAdjusted('');
         setInstantPaidAmount('');
         setTransactionRef('');
         setDiscountAmount('');
@@ -663,7 +698,7 @@ const JewelleryBillingPage = () => {
                         })
                         .map((c) => (
                           <option key={c._id} value={c._id}>
-                            {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} {c.address ? `— ${c.address}` : ''} [বাকি: ₹{Number(c.outstandingBalance || 0).toLocaleString('en-IN')}]
+                            {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} {c.address ? `— ${c.address}` : ''} [বাকি: ₹{Number(c.outstandingBalance || 0).toLocaleString('en-IN')}{Number(c.advanceBalance || 0) > 0 ? ` | Adv: ₹${Number(c.advanceBalance).toLocaleString('en-IN')}` : ''}]
                           </option>
                         ))}
                     </select>
@@ -698,11 +733,18 @@ const JewelleryBillingPage = () => {
                         <span className="ml-2 text-slate-600">• {selectedJewelleryCustomer.address}</span>
                       )}
                     </div>
-                    {selectedJewelleryCustomer.outstandingBalance > 0 && (
-                      <span className="font-bold text-rose-700">
-                        {isBengali ? 'পূর্বের বাকি:' : 'Previous Due:'} ₹{Number(selectedJewelleryCustomer.outstandingBalance).toLocaleString('en-IN')}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-3">
+                      {availableCustomerAdvance > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold">
+                          {isBengali ? 'অগ্রিম জমা:' : 'Advance Available:'} ₹{availableCustomerAdvance.toLocaleString('en-IN')}
+                        </span>
+                      )}
+                      {selectedJewelleryCustomer.outstandingBalance > 0 && (
+                        <span className="font-bold text-rose-700">
+                          {isBengali ? 'পূর্বের বাকি:' : 'Previous Due:'} ₹{Number(selectedJewelleryCustomer.outstandingBalance).toLocaleString('en-IN')}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -735,12 +777,12 @@ const JewelleryBillingPage = () => {
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    {isBengali ? 'ঠিকানা / গ্রাম' : 'Village / Address'}
+                    {isBengali ? 'ঠিকানা' : 'Address'}
                   </label>
                   <Input
-                    placeholder={isBengali ? 'গ্রাম/শহরের নাম...' : 'Village'}
-                    value={newCustomerVillage}
-                    onChange={(e) => setNewCustomerVillage(e.target.value)}
+                    placeholder={isBengali ? 'গ্রাহকের ঠিকানা...' : 'Address'}
+                    value={newCustomerAddress}
+                    onChange={(e) => setNewCustomerAddress(e.target.value)}
                   />
                 </div>
                 <div>
@@ -792,12 +834,12 @@ const JewelleryBillingPage = () => {
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    {isBengali ? 'ঠিকানা/গ্রাম (ঐচ্ছিক)' : 'Village (Optional)'}
+                    {isBengali ? 'ঠিকানা (ঐচ্ছিক)' : 'Address (Optional)'}
                   </label>
                   <Input
-                    placeholder="Village"
-                    value={newCustomerVillage}
-                    onChange={(e) => setNewCustomerVillage(e.target.value)}
+                    placeholder={isBengali ? 'ঠিকানা লিখুন...' : 'Address'}
+                    value={newCustomerAddress}
+                    onChange={(e) => setNewCustomerAddress(e.target.value)}
                   />
                 </div>
                 <div>
@@ -1162,6 +1204,52 @@ const JewelleryBillingPage = () => {
             </div>
 
             <div className="space-y-4 pt-4">
+              {customerSelectionType === 'EXISTING' && availableCustomerAdvance > 0 && (
+                <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-emerald-900">
+                      {isBengali
+                        ? `গ্রাহকের অগ্রিম জমা উপলব্ধ: ₹${availableCustomerAdvance.toLocaleString('en-IN')}`
+                        : `Available Advance Balance: ₹${availableCustomerAdvance.toLocaleString('en-IN')}`}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAdvanceAdjusted(String(maxAllowedAdvance))}
+                      className="px-2.5 py-1 text-[11px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-md"
+                    >
+                      {isBengali ? `সর্বোচ্চ সমন্বয় করুন (₹${maxAllowedAdvance.toLocaleString('en-IN')})` : `Apply Max (₹${maxAllowedAdvance.toLocaleString('en-IN')})`}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                    <div>
+                      <label className="block text-[11px] font-bold text-emerald-800 mb-1">
+                        {isBengali ? 'বিলের সাথে অগ্রিম সমন্বয় (₹)' : 'Adjust From Advance (₹)'}
+                      </label>
+                      <Input
+                        type="number"
+                        min="0"
+                        max={maxAllowedAdvance}
+                        step="0.01"
+                        placeholder="0.00"
+                        value={advanceAdjusted}
+                        onChange={(e) => setAdvanceAdjusted(e.target.value)}
+                        className="font-bold font-mono border-emerald-300 bg-white"
+                      />
+                    </div>
+                    <div className="text-[11px] text-emerald-800 space-y-0.5 pt-2 sm:pt-4">
+                      <div>
+                        {isBengali ? 'সমন্বয়ের পর বাকি অগ্রিম:' : 'Advance Left After Bill:'}{' '}
+                        <strong className="font-mono">₹{remainingAdvanceAfterBill.toLocaleString('en-IN')}</strong>
+                      </div>
+                      <div>
+                        {isBengali ? 'অগ্রিম বাদ দিয়ে দেয় টাকা:' : 'Net Payable After Advance:'}{' '}
+                        <strong className="font-mono text-amber-900">₹{netPayableAfterAdvance.toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1307,14 +1395,21 @@ const JewelleryBillingPage = () => {
               {/* Net Total */}
               <div className="pt-3 space-y-2">
                 <div className="flex justify-between items-baseline text-slate-900">
-                  <span className="font-black text-sm">{isBengali ? 'সর্বমোট দেয় টাকা:' : 'Net Payable:'}</span>
+                  <span className="font-black text-sm">{isBengali ? 'মোট বিল মূল্য:' : 'Bill Total:'}</span>
                   <span className="text-xl font-black font-mono text-amber-950">
                     ₹{finalGrandTotal.toLocaleString('en-IN')}
                   </span>
                 </div>
 
+                {numAdvanceAdjusted > 0 && (
+                  <div className="flex justify-between text-xs text-emerald-700 font-bold">
+                    <span>{isBengali ? 'অগ্রিম সমন্বয় (Advance):' : 'Advance Adjusted:'}</span>
+                    <span className="font-mono">-₹{numAdvanceAdjusted.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+
                 <div className="flex justify-between text-xs text-emerald-800 font-bold">
-                  <span>প্রদত্ত টাকা:</span>
+                  <span>{isBengali ? 'নগদ/অনলাইন প্রদত্ত:' : 'Cash / Online Paid:'}</span>
                   <span className="font-mono">₹{numPaid.toLocaleString('en-IN')}</span>
                 </div>
 

@@ -1,4 +1,5 @@
 const JewelleryBill = require('../models/JewelleryBill');
+const JewelleryAdvance = require('../models/JewelleryAdvance');
 const JewelleryRate = require('../models/JewelleryRate');
 const JewelleryItem = require('../models/JewelleryItem');
 const Customer = require('../models/Customer');
@@ -30,6 +31,66 @@ const generateJewelleryBillNumber = async () => {
   const parts = lastBill.billNumber.split('-');
   const seq = parseInt(parts[2], 10) || 0;
   return `${prefix}${String(seq + 1).padStart(4, '0')}`;
+};
+
+/**
+ * Helper to generate sequential Jewellery Advance Receipt Number: JADV-YYYYMM-XXXX
+ */
+const generateJewelleryAdvanceNumber = async () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const prefix = `JADV-${year}${month}-`;
+
+  const lastAdvance = await JewelleryAdvance.findOne({
+    receiptNumber: { $regex: `^${prefix}` }
+  })
+    .sort({ receiptNumber: -1 })
+    .lean();
+
+  if (!lastAdvance) {
+    return `${prefix}0001`;
+  }
+
+  const parts = lastAdvance.receiptNumber.split('-');
+  const seq = parseInt(parts[2], 10) || 0;
+  return `${prefix}${String(seq + 1).padStart(4, '0')}`;
+};
+
+/**
+ * Helper to reverse a previously saved Jewellery Bill's effect on a Customer
+ */
+const reverseJewelleryBillFromCustomer = (customer, bill) => {
+  if (!customer || !bill) return;
+  const advAdj = Number(bill.advanceAdjusted) || 0;
+  const paidCash = Number(bill.instantPaidAmount) || 0;
+  customer.advanceBalance = Number(((customer.advanceBalance || 0) + advAdj).toFixed(2));
+  customer.totalPurchasesAmount = Math.max(
+    0,
+    Number(((customer.totalPurchasesAmount || 0) - (bill.finalBillAmount || 0)).toFixed(2))
+  );
+  customer.totalAmountPaid = Math.max(
+    0,
+    Number(((customer.totalAmountPaid || 0) - (advAdj + paidCash)).toFixed(2))
+  );
+  customer.outstandingBalance = Math.max(
+    0,
+    Number(((customer.outstandingBalance || 0) - (bill.remainingDueAmount || 0)).toFixed(2))
+  );
+};
+
+/**
+ * Helper to apply a Jewellery Bill's amounts (including Advance Adjusted) onto a Customer
+ */
+const applyJewelleryBillToCustomer = (customer, { finalBillAmount, advanceAdjusted = 0, paid = 0, remainingDue = 0 }) => {
+  if (!customer) return;
+  customer.advanceBalance = Math.max(
+    0,
+    Number(((customer.advanceBalance || 0) - advanceAdjusted).toFixed(2))
+  );
+  customer.totalPurchasesAmount = Number(((customer.totalPurchasesAmount || 0) + finalBillAmount).toFixed(2));
+  customer.totalAmountPaid = Number(((customer.totalAmountPaid || 0) + advanceAdjusted + paid).toFixed(2));
+  customer.outstandingBalance = Number(((customer.outstandingBalance || 0) + remainingDue).toFixed(2));
 };
 
 /**
@@ -143,6 +204,7 @@ const createBill = async (req, res, next) => {
       oldGoldExchange = {},
       discountAmount = 0,
       taxRatePercentage = 3, // 3% GST (1.5% CGST + 1.5% SGST)
+      advanceAdjusted = 0,
       instantPaidAmount = 0,
       paymentMethod = 'CASH',
       transactionRef = '',
@@ -191,7 +253,7 @@ const createBill = async (req, res, next) => {
     } else if (customerSelectionType === 'NEW') {
       const cleanName = (customerName || '').trim();
       const cleanMobile = (customerMobile || '').trim();
-      const cleanVillage = (village || address || '').trim();
+      const cleanAddress = (address || village || '').trim();
 
       if (!cleanName) {
         return res.status(400).json({
@@ -217,8 +279,7 @@ const createBill = async (req, res, next) => {
               partyId: `PTY-${String(partyCount + 1001)}`,
               name: cleanName,
               primaryMobile: cleanMobile,
-              village: cleanVillage,
-              address: cleanVillage,
+              address: cleanAddress,
               notes: 'Auto-created via Maa Bishalaxmi Jewellery Works Billing'
             });
           }
@@ -229,26 +290,28 @@ const createBill = async (req, res, next) => {
           businessModule: 'JEWELLERY',
           name: cleanName,
           mobileNumber: cleanMobile,
-          address: cleanVillage,
+          address: cleanAddress,
           partyId: party?._id || null,
           totalPurchasesAmount: 0,
           totalAmountPaid: 0,
-          outstandingBalance: 0
+          outstandingBalance: 0,
+          advanceBalance: 0,
+          totalAdvanceDeposited: 0
         });
       }
 
       finalCustomerName = customer.name;
       finalMobile = customer.mobileNumber || cleanMobile;
-      finalVillage = cleanVillage;
-      finalAddress = cleanVillage;
+      finalVillage = cleanAddress || customer.address || '';
+      finalAddress = cleanAddress || customer.address || '';
       finalPartyId = customer.partyId || null;
     } else {
       // WALKIN
       isWalkIn = true;
       finalCustomerName = (customerName || '').trim() || 'সাধারণ গ্রাহক (Walk-in Customer)';
       finalMobile = (customerMobile || '').trim();
-      finalVillage = (village || '').trim();
-      finalAddress = (address || '').trim();
+      finalAddress = (address || village || '').trim();
+      finalVillage = finalAddress;
 
       if (finalMobile) {
         customer = await Customer.findOne({ mobileNumber: finalMobile, businessModule: 'JEWELLERY' });
@@ -377,12 +440,37 @@ const createBill = async (req, res, next) => {
       Number((taxableAmount + totalTax - exchangeVal).toFixed(2))
     );
 
+    // Advance Adjustment (only for registered customer with available advance balance)
+    const requestedAdvance = Math.max(0, Number(advanceAdjusted) || 0);
+    let appliedAdvance = 0;
+    if (requestedAdvance > 0) {
+      if (!customer) {
+        return res.status(400).json({
+          success: false,
+          message: 'Advance adjustment is only supported for a registered customer.',
+          error: 'CUSTOMER_REQUIRED_FOR_ADVANCE'
+        });
+      }
+      const availableAdvance = Number(customer.advanceBalance) || 0;
+      if (requestedAdvance > availableAdvance + 0.01) {
+        return res.status(400).json({
+          success: false,
+          message: `Requested advance adjustment (₹${requestedAdvance.toFixed(2)}) exceeds customer's available advance balance (₹${availableAdvance.toFixed(2)}).`,
+          error: 'ADVANCE_EXCEEDS_BALANCE'
+        });
+      }
+      appliedAdvance = Number(Math.min(finalBillAmount, availableAdvance, requestedAdvance).toFixed(2));
+    }
+
     // Payments & Dues
-    const paid = Number(instantPaidAmount) || 0;
-    const remainingDue = Math.max(0, Number((finalBillAmount - paid).toFixed(2)));
+    const paid = Math.max(0, Number(instantPaidAmount) || 0);
+    const remainingDue = Math.max(0, Number((finalBillAmount - appliedAdvance - paid).toFixed(2)));
+    const totalSettled = Number((appliedAdvance + paid).toFixed(2));
 
     let paymentStatus = 'PAID';
-    if (paid <= 0 && finalBillAmount > 0) {
+    if (remainingDue === 0) {
+      paymentStatus = 'PAID';
+    } else if (totalSettled <= 0 && finalBillAmount > 0) {
       paymentStatus = 'DUE';
     } else if (remainingDue > 0) {
       paymentStatus = 'PARTIAL';
@@ -419,6 +507,7 @@ const createBill = async (req, res, next) => {
       sgstAmount: sgst,
       totalTaxAmount: totalTax,
       finalBillAmount,
+      advanceAdjusted: appliedAdvance,
       instantPaidAmount: paid,
       remainingDueAmount: remainingDue,
       paymentStatus,
@@ -431,9 +520,12 @@ const createBill = async (req, res, next) => {
 
     // Update customer account if registered
     if (customer) {
-      customer.totalPurchasesAmount = (customer.totalPurchasesAmount || 0) + finalBillAmount;
-      customer.totalAmountPaid = (customer.totalAmountPaid || 0) + paid;
-      customer.outstandingBalance = (customer.outstandingBalance || 0) + remainingDue;
+      applyJewelleryBillToCustomer(customer, {
+        finalBillAmount,
+        advanceAdjusted: appliedAdvance,
+        paid,
+        remainingDue
+      });
       await customer.save();
     }
 
@@ -449,6 +541,7 @@ const createBill = async (req, res, next) => {
           billNumber,
           customerName: finalCustomerName,
           finalBillAmount,
+          advanceAdjusted: appliedAdvance,
           paid,
           remainingDue
         },
@@ -458,7 +551,7 @@ const createBill = async (req, res, next) => {
     }
 
     await newBill.populate([
-      { path: 'customerId', select: 'customerId name mobileNumber' },
+      { path: 'customerId', select: 'customerId name mobileNumber advanceBalance' },
       { path: 'recordedBy', select: 'name role mobileNumber' }
     ]);
 
@@ -758,7 +851,7 @@ const getJewelleryDashboard = async (req, res, next) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const [rate, totalAgg, todayAgg, recentBills] = await Promise.all([
+    const [rate, totalAgg, todayAgg, advanceAgg, recentBills] = await Promise.all([
       JewelleryRate.findOne().sort({ effectiveDate: -1, createdAt: -1 }),
       JewelleryBill.aggregate([
         {
@@ -766,6 +859,7 @@ const getJewelleryDashboard = async (req, res, next) => {
             _id: null,
             totalTurnover: { $sum: '$finalBillAmount' },
             totalCollected: { $sum: '$instantPaidAmount' },
+            totalAdvanceAdjusted: { $sum: '$advanceAdjusted' },
             totalDueOutstanding: { $sum: '$remainingDueAmount' },
             totalGoldSoldGrams: { $sum: '$totalNetGoldWeight' },
             totalSilverSoldGrams: { $sum: '$totalNetSilverWeight' },
@@ -786,6 +880,16 @@ const getJewelleryDashboard = async (req, res, next) => {
           }
         }
       ]),
+      Customer.aggregate([
+        { $match: { businessModule: 'JEWELLERY', status: 'ACTIVE' } },
+        {
+          $group: {
+            _id: null,
+            totalAdvanceBalance: { $sum: '$advanceBalance' },
+            totalAdvanceDeposited: { $sum: '$totalAdvanceDeposited' }
+          }
+        }
+      ]),
       JewelleryBill.find()
         .sort({ billDate: -1, createdAt: -1 })
         .limit(8)
@@ -794,15 +898,20 @@ const getJewelleryDashboard = async (req, res, next) => {
         .lean()
     ]);
 
-    const totals = totalAgg[0] || {
-      totalTurnover: 0,
-      totalCollected: 0,
-      totalDueOutstanding: 0,
-      totalGoldSoldGrams: 0,
-      totalSilverSoldGrams: 0,
-      totalMakingRevenue: 0,
-      totalOldGoldAdjusted: 0,
-      totalBillsCount: 0
+    const totals = {
+      ...(totalAgg[0] || {
+        totalTurnover: 0,
+        totalCollected: 0,
+        totalAdvanceAdjusted: 0,
+        totalDueOutstanding: 0,
+        totalGoldSoldGrams: 0,
+        totalSilverSoldGrams: 0,
+        totalMakingRevenue: 0,
+        totalOldGoldAdjusted: 0,
+        totalBillsCount: 0
+      }),
+      totalAdvanceBalance: advanceAgg[0]?.totalAdvanceBalance || 0,
+      totalAdvanceDeposited: advanceAgg[0]?.totalAdvanceDeposited || 0
     };
 
     const todayMetrics = todayAgg[0] || {
@@ -873,6 +982,7 @@ const computeJewelleryBillPayload = ({
   oldGoldExchange = {},
   discountAmount = 0,
   taxRatePercentage = 3,
+  advanceAdjusted = 0,
   instantPaidAmount = 0
 }) => {
   let totalGrossWeight = 0;
@@ -987,11 +1097,17 @@ const computeJewelleryBillPayload = ({
     Number((taxableAmount + totalTax - exchangeVal).toFixed(2))
   );
 
+  const appliedAdvance = Number(
+    Math.min(finalBillAmount, Math.max(0, Number(advanceAdjusted) || 0)).toFixed(2)
+  );
   const paid = Math.max(0, Number(instantPaidAmount) || 0);
-  const remainingDue = Math.max(0, Number((finalBillAmount - paid).toFixed(2)));
+  const remainingDue = Math.max(0, Number((finalBillAmount - appliedAdvance - paid).toFixed(2)));
+  const totalSettled = Number((appliedAdvance + paid).toFixed(2));
 
   let paymentStatus = 'PAID';
-  if (paid <= 0 && finalBillAmount > 0) {
+  if (remainingDue === 0) {
+    paymentStatus = 'PAID';
+  } else if (totalSettled <= 0 && finalBillAmount > 0) {
     paymentStatus = 'DUE';
   } else if (remainingDue > 0) {
     paymentStatus = 'PARTIAL';
@@ -1014,6 +1130,7 @@ const computeJewelleryBillPayload = ({
     sgst,
     totalTax,
     finalBillAmount,
+    advanceAdjusted: appliedAdvance,
     paid,
     remainingDue,
     paymentStatus
@@ -1021,7 +1138,7 @@ const computeJewelleryBillPayload = ({
 };
 
 /**
- * 6b. Update an existing Computerized Jewellery Bill (adjusts customer balance)
+ * 6b. Update an existing Computerized Jewellery Bill (adjusts customer & advance balance)
  */
 const updateBill = async (req, res, next) => {
   try {
@@ -1049,6 +1166,7 @@ const updateBill = async (req, res, next) => {
       oldGoldExchange = {},
       discountAmount = 0,
       taxRatePercentage = 0,
+      advanceAdjusted = 0,
       instantPaidAmount = 0,
       paymentMethod = 'CASH',
       transactionRef = '',
@@ -1064,24 +1182,14 @@ const updateBill = async (req, res, next) => {
       });
     }
 
-    // Reverse old customer amounts before applying edited bill
-    if (bill.customerId) {
-      const oldCustomer = await Customer.findById(bill.customerId);
-      if (oldCustomer) {
-        oldCustomer.totalPurchasesAmount = Math.max(0, Number(((oldCustomer.totalPurchasesAmount || 0) - (bill.finalBillAmount || 0)).toFixed(2)));
-        oldCustomer.totalAmountPaid = Math.max(0, Number(((oldCustomer.totalAmountPaid || 0) - (bill.instantPaidAmount || 0)).toFixed(2)));
-        oldCustomer.outstandingBalance = Math.max(0, Number(((oldCustomer.outstandingBalance || 0) - (bill.remainingDueAmount || 0)).toFixed(2)));
-        await oldCustomer.save();
-      }
-    }
-
-    // Resolve target customer
+    // Resolve target customer first (without mutating oldCustomer until validated)
     let customer = null;
     let finalPartyId = bill.partyId || null;
     let finalCustomerName = (customerName || '').trim();
     let finalMobile = (customerMobile || '').trim();
-    let finalVillage = (village || address || '').trim();
-    let finalAddress = (address || village || '').trim();
+    const resolvedLocation = (address || village || '').trim();
+    let finalVillage = resolvedLocation;
+    let finalAddress = resolvedLocation;
     let isWalkIn = false;
 
     if (customerSelectionType === 'EXISTING' && customerId) {
@@ -1095,8 +1203,8 @@ const updateBill = async (req, res, next) => {
       }
       finalCustomerName = customer.name;
       finalMobile = customer.mobileNumber || '';
-      finalVillage = customer.address || finalVillage;
       finalAddress = customer.address || finalAddress;
+      finalVillage = customer.address || finalVillage;
       finalPartyId = customer.partyId || null;
     } else if (customerSelectionType === 'NEW') {
       if (!finalCustomerName) {
@@ -1116,13 +1224,45 @@ const updateBill = async (req, res, next) => {
           businessModule: 'JEWELLERY',
           name: finalCustomerName,
           mobileNumber: finalMobile,
-          address: finalVillage
+          address: finalAddress,
+          advanceBalance: 0,
+          totalAdvanceDeposited: 0
         });
       }
       finalPartyId = customer.partyId || null;
     } else {
       isWalkIn = true;
       finalCustomerName = finalCustomerName || 'সাধারণ গ্রাহক (Walk-in Customer)';
+      if (finalMobile) {
+        customer = await Customer.findOne({ mobileNumber: finalMobile, businessModule: 'JEWELLERY' });
+        if (customer) {
+          finalPartyId = customer.partyId || null;
+        }
+      }
+    }
+
+    // Validate requested advance adjustment before mutating balances
+    const requestedAdvance = Math.max(0, Number(advanceAdjusted) || 0);
+    if (requestedAdvance > 0) {
+      if (!customer) {
+        return res.status(400).json({
+          success: false,
+          message: 'Advance adjustment is only supported for a registered customer.',
+          error: 'CUSTOMER_REQUIRED_FOR_ADVANCE'
+        });
+      }
+      const sameCustomerPrevAdv =
+        bill.customerId && bill.customerId.toString() === customer._id.toString()
+          ? Number(bill.advanceAdjusted) || 0
+          : 0;
+      const availableAfterReversal = Number(((customer.advanceBalance || 0) + sameCustomerPrevAdv).toFixed(2));
+      if (requestedAdvance > availableAfterReversal + 0.01) {
+        return res.status(400).json({
+          success: false,
+          message: `Requested advance adjustment (₹${requestedAdvance.toFixed(2)}) exceeds customer's available advance balance (₹${availableAfterReversal.toFixed(2)}).`,
+          error: 'ADVANCE_EXCEEDS_BALANCE'
+        });
+      }
     }
 
     const computed = computeJewelleryBillPayload({
@@ -1130,8 +1270,22 @@ const updateBill = async (req, res, next) => {
       oldGoldExchange,
       discountAmount,
       taxRatePercentage,
+      advanceAdjusted: requestedAdvance,
       instantPaidAmount
     });
+
+    // Reverse old customer amounts (same or different customer)
+    if (bill.customerId) {
+      if (customer && bill.customerId.toString() === customer._id.toString()) {
+        reverseJewelleryBillFromCustomer(customer, bill);
+      } else {
+        const oldCustomer = await Customer.findById(bill.customerId);
+        if (oldCustomer) {
+          reverseJewelleryBillFromCustomer(oldCustomer, bill);
+          await oldCustomer.save();
+        }
+      }
+    }
 
     bill.billDate = billDate ? parseTransactionDate(billDate) : bill.billDate;
     bill.billType = billType;
@@ -1160,6 +1314,7 @@ const updateBill = async (req, res, next) => {
     bill.sgstAmount = computed.sgst;
     bill.totalTaxAmount = computed.totalTax;
     bill.finalBillAmount = computed.finalBillAmount;
+    bill.advanceAdjusted = computed.advanceAdjusted;
     bill.instantPaidAmount = computed.paid;
     bill.remainingDueAmount = computed.remainingDue;
     bill.paymentStatus = computed.paymentStatus;
@@ -1170,9 +1325,12 @@ const updateBill = async (req, res, next) => {
     await bill.save();
 
     if (customer) {
-      customer.totalPurchasesAmount = Number(((customer.totalPurchasesAmount || 0) + computed.finalBillAmount).toFixed(2));
-      customer.totalAmountPaid = Number(((customer.totalAmountPaid || 0) + computed.paid).toFixed(2));
-      customer.outstandingBalance = Number(((customer.outstandingBalance || 0) + computed.remainingDue).toFixed(2));
+      applyJewelleryBillToCustomer(customer, {
+        finalBillAmount: computed.finalBillAmount,
+        advanceAdjusted: computed.advanceAdjusted,
+        paid: computed.paid,
+        remainingDue: computed.remainingDue
+      });
       await customer.save();
     }
 
@@ -1187,6 +1345,7 @@ const updateBill = async (req, res, next) => {
           billNumber: bill.billNumber,
           customerName: finalCustomerName,
           finalBillAmount: computed.finalBillAmount,
+          advanceAdjusted: computed.advanceAdjusted,
           paid: computed.paid,
           remainingDue: computed.remainingDue
         },
@@ -1196,7 +1355,7 @@ const updateBill = async (req, res, next) => {
     }
 
     await bill.populate([
-      { path: 'customerId', select: 'customerId name mobileNumber' },
+      { path: 'customerId', select: 'customerId name mobileNumber advanceBalance' },
       { path: 'recordedBy', select: 'name role mobileNumber' }
     ]);
 
@@ -1227,9 +1386,7 @@ const deleteBill = async (req, res, next) => {
     if (bill.customerId) {
       const customer = await Customer.findById(bill.customerId);
       if (customer) {
-        customer.totalPurchasesAmount = Math.max(0, Number(((customer.totalPurchasesAmount || 0) - (bill.finalBillAmount || 0)).toFixed(2)));
-        customer.totalAmountPaid = Math.max(0, Number(((customer.totalAmountPaid || 0) - (bill.instantPaidAmount || 0)).toFixed(2)));
-        customer.outstandingBalance = Math.max(0, Number(((customer.outstandingBalance || 0) - (bill.remainingDueAmount || 0)).toFixed(2)));
+        reverseJewelleryBillFromCustomer(customer, bill);
         await customer.save();
       }
     }
@@ -1246,7 +1403,8 @@ const deleteBill = async (req, res, next) => {
         details: {
           billNumber: bill.billNumber,
           customerName: bill.customerName,
-          finalBillAmount: bill.finalBillAmount
+          finalBillAmount: bill.finalBillAmount,
+          advanceAdjusted: bill.advanceAdjusted || 0
         },
         ipAddress: req.ip,
         userAgent: req.get('user-agent')
@@ -1257,6 +1415,414 @@ const deleteBill = async (req, res, next) => {
       success: true,
       message: `Jewellery bill '${bill.billNumber}' deleted successfully.`,
       data: { billId: bill._id }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 11. Create a Jewellery Customer directly
+ */
+const createJewelleryCustomer = async (req, res, next) => {
+  try {
+    const { name, mobileNumber = '', address = '', notes = '' } = req.body;
+    const cleanName = (name || '').trim();
+    const cleanMobile = (mobileNumber || '').trim();
+    const cleanAddress = (address || '').trim();
+
+    if (!cleanName) {
+      return res.status(400).json({
+        success: false,
+        message: 'Customer name is required.',
+        error: 'NAME_REQUIRED'
+      });
+    }
+
+    if (cleanMobile) {
+      const existing = await Customer.findOne({ mobileNumber: cleanMobile, businessModule: 'JEWELLERY' });
+      if (existing) {
+        return res.status(400).json({
+          success: false,
+          message: `Jewellery customer with mobile ${cleanMobile} already exists (${existing.name}).`,
+          error: 'CUSTOMER_EXISTS'
+        });
+      }
+    }
+
+    const customerCode = await generateCustomerId('JEWELLERY');
+
+    let party = null;
+    if (cleanMobile) {
+      party = await Party.findOne({ primaryMobile: cleanMobile });
+      if (!party) {
+        const partyCount = await Party.countDocuments();
+        party = await Party.create({
+          partyId: `PTY-${String(partyCount + 1001)}`,
+          name: cleanName,
+          primaryMobile: cleanMobile,
+          address: cleanAddress,
+          notes: 'Created from Jewellery Customers'
+        });
+      }
+    }
+
+    const customer = await Customer.create({
+      customerId: customerCode,
+      businessModule: 'JEWELLERY',
+      name: cleanName,
+      mobileNumber: cleanMobile,
+      address: cleanAddress,
+      notes: (notes || '').trim(),
+      partyId: party?._id || null,
+      totalPurchasesAmount: 0,
+      totalAmountPaid: 0,
+      outstandingBalance: 0,
+      advanceBalance: 0,
+      totalAdvanceDeposited: 0
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Jewellery customer registered successfully.',
+      data: { customer }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 12. List Jewellery Advance Booking Deposits
+ */
+const getAdvances = async (req, res, next) => {
+  try {
+    const { search = '', customerId = '', limit = 100 } = req.query;
+    const query = {};
+
+    if (customerId) {
+      query.customerId = customerId;
+    }
+
+    if (search && search.trim()) {
+      const s = search.trim();
+      query.$or = [
+        { receiptNumber: { $regex: s, $options: 'i' } },
+        { customerName: { $regex: s, $options: 'i' } },
+        { customerMobile: { $regex: s, $options: 'i' } },
+        { customerCode: { $regex: s, $options: 'i' } },
+        { purpose: { $regex: s, $options: 'i' } }
+      ];
+    }
+
+    const [advances, agg] = await Promise.all([
+      JewelleryAdvance.find(query)
+        .sort({ advanceDate: -1, createdAt: -1 })
+        .limit(parseInt(limit, 10) || 100)
+        .populate('customerId', 'customerId name mobileNumber address advanceBalance totalAdvanceDeposited outstandingBalance')
+        .populate('recordedBy', 'name role mobileNumber')
+        .lean(),
+      JewelleryAdvance.aggregate([
+        { $match: query },
+        {
+          $group: {
+            _id: null,
+            totalAdvancesCollected: { $sum: '$amount' },
+            totalAdvancesCount: { $sum: 1 }
+          }
+        }
+      ])
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: {
+        advances,
+        summary: agg[0] || { totalAdvancesCollected: 0, totalAdvancesCount: 0 }
+      }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 13. Record a Jewellery Customer Advance Deposit (Booking Money)
+ */
+const recordAdvance = async (req, res, next) => {
+  try {
+    const {
+      customerSelectionType = 'EXISTING', // 'EXISTING' | 'NEW'
+      customerId,
+      customerName,
+      customerMobile,
+      address,
+      advanceDate,
+      amount,
+      paymentMethod = 'CASH',
+      transactionRef = '',
+      purpose = '',
+      notes = ''
+    } = req.body;
+
+    const cleanAmount = Number(amount);
+    if (!cleanAmount || cleanAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Advance amount must be greater than zero.',
+        error: 'INVALID_AMOUNT'
+      });
+    }
+
+    let customer = null;
+    if (customerSelectionType === 'EXISTING' || (customerId && customerSelectionType !== 'NEW')) {
+      if (!customerId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please select an existing customer.',
+          error: 'CUSTOMER_ID_REQUIRED'
+        });
+      }
+      customer = await Customer.findById(customerId);
+      if (!customer) {
+        return res.status(404).json({
+          success: false,
+          message: 'Selected customer not found.',
+          error: 'CUSTOMER_NOT_FOUND'
+        });
+      }
+    } else {
+      const cleanName = (customerName || '').trim();
+      const cleanMobile = (customerMobile || '').trim();
+      const cleanAddress = (address || '').trim();
+
+      if (!cleanName) {
+        return res.status(400).json({
+          success: false,
+          message: 'Customer name is required.',
+          error: 'NAME_REQUIRED'
+        });
+      }
+
+      if (cleanMobile) {
+        customer = await Customer.findOne({ mobileNumber: cleanMobile, businessModule: 'JEWELLERY' });
+      }
+
+      if (!customer) {
+        const customerCode = await generateCustomerId('JEWELLERY');
+        let party = null;
+        if (cleanMobile) {
+          party = await Party.findOne({ primaryMobile: cleanMobile });
+          if (!party) {
+            const partyCount = await Party.countDocuments();
+            party = await Party.create({
+              partyId: `PTY-${String(partyCount + 1001)}`,
+              name: cleanName,
+              primaryMobile: cleanMobile,
+              address: cleanAddress,
+              notes: 'Auto-created via Jewellery Advance Receipt'
+            });
+          }
+        }
+
+        customer = await Customer.create({
+          customerId: customerCode,
+          businessModule: 'JEWELLERY',
+          name: cleanName,
+          mobileNumber: cleanMobile,
+          address: cleanAddress,
+          partyId: party?._id || null,
+          totalPurchasesAmount: 0,
+          totalAmountPaid: 0,
+          outstandingBalance: 0,
+          advanceBalance: 0,
+          totalAdvanceDeposited: 0
+        });
+      }
+    }
+
+    const receiptNumber = await generateJewelleryAdvanceNumber();
+
+    const advance = await JewelleryAdvance.create({
+      receiptNumber,
+      advanceDate: parseTransactionDate(advanceDate),
+      customerId: customer._id,
+      customerCode: customer.customerId || '',
+      customerName: customer.name,
+      customerMobile: customer.mobileNumber || '',
+      address: (address || customer.address || '').trim(),
+      amount: Number(cleanAmount.toFixed(2)),
+      paymentMethod,
+      transactionRef: (transactionRef || '').trim(),
+      purpose: (purpose || '').trim(),
+      notes: (notes || '').trim(),
+      recordedBy: req.user?._id || null
+    });
+
+    customer.advanceBalance = Number(((customer.advanceBalance || 0) + cleanAmount).toFixed(2));
+    customer.totalAdvanceDeposited = Number(((customer.totalAdvanceDeposited || 0) + cleanAmount).toFixed(2));
+    await customer.save();
+
+    if (req.user) {
+      await AuditLog.create({
+        userId: req.user._id,
+        userName: req.user.name,
+        action: 'JEWELLERY_ADVANCE_RECORDED',
+        entityType: 'JewelleryAdvance',
+        entityId: advance._id,
+        details: {
+          receiptNumber,
+          customerName: customer.name,
+          amount: advance.amount,
+          paymentMethod
+        },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent')
+      });
+    }
+
+    await advance.populate([
+      { path: 'customerId', select: 'customerId name mobileNumber address advanceBalance totalAdvanceDeposited' },
+      { path: 'recordedBy', select: 'name role mobileNumber' }
+    ]);
+
+    res.status(201).json({
+      success: true,
+      message: 'Advance booking receipt recorded successfully.',
+      data: { advance, customer }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 14. Update an existing Jewellery Advance Deposit
+ */
+const updateAdvance = async (req, res, next) => {
+  try {
+    const advance = await JewelleryAdvance.findById(req.params.id);
+    if (!advance) {
+      return res.status(404).json({
+        success: false,
+        message: 'Advance receipt not found.',
+        error: 'ADVANCE_NOT_FOUND'
+      });
+    }
+
+    const {
+      advanceDate,
+      amount,
+      paymentMethod,
+      transactionRef,
+      purpose,
+      notes,
+      address
+    } = req.body;
+
+    const newAmount = amount !== undefined ? Number(amount) : advance.amount;
+    if (!newAmount || newAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Advance amount must be greater than zero.',
+        error: 'INVALID_AMOUNT'
+      });
+    }
+
+    const delta = Number((newAmount - (advance.amount || 0)).toFixed(2));
+    const customer = await Customer.findById(advance.customerId);
+
+    if (customer && delta < 0 && (customer.advanceBalance || 0) + delta < -0.01) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot reduce advance by ₹${Math.abs(delta).toFixed(2)} because part of this advance has already been adjusted in billing (Available balance: ₹${(customer.advanceBalance || 0).toFixed(2)}).`,
+        error: 'ADVANCE_ALREADY_USED'
+      });
+    }
+
+    advance.advanceDate = advanceDate ? parseTransactionDate(advanceDate) : advance.advanceDate;
+    advance.amount = Number(newAmount.toFixed(2));
+    if (paymentMethod) advance.paymentMethod = paymentMethod;
+    if (transactionRef !== undefined) advance.transactionRef = (transactionRef || '').trim();
+    if (purpose !== undefined) advance.purpose = (purpose || '').trim();
+    if (notes !== undefined) advance.notes = (notes || '').trim();
+    if (address !== undefined) advance.address = (address || '').trim();
+    await advance.save();
+
+    if (customer) {
+      customer.advanceBalance = Math.max(0, Number(((customer.advanceBalance || 0) + delta).toFixed(2)));
+      customer.totalAdvanceDeposited = Math.max(0, Number(((customer.totalAdvanceDeposited || 0) + delta).toFixed(2)));
+      await customer.save();
+    }
+
+    await advance.populate([
+      { path: 'customerId', select: 'customerId name mobileNumber address advanceBalance totalAdvanceDeposited' },
+      { path: 'recordedBy', select: 'name role mobileNumber' }
+    ]);
+
+    res.status(200).json({
+      success: true,
+      message: 'Advance receipt updated successfully.',
+      data: { advance }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 15. Delete a Jewellery Advance Deposit
+ */
+const deleteAdvance = async (req, res, next) => {
+  try {
+    const advance = await JewelleryAdvance.findById(req.params.id);
+    if (!advance) {
+      return res.status(404).json({
+        success: false,
+        message: 'Advance receipt not found.',
+        error: 'ADVANCE_NOT_FOUND'
+      });
+    }
+
+    const force = req.query.force === 'true';
+    const customer = await Customer.findById(advance.customerId);
+    if (customer && (customer.advanceBalance || 0) + 0.01 < advance.amount && !force) {
+      return res.status(400).json({
+        success: false,
+        message: 'Part of this advance has already been used in a bill. Delete or edit the bill first before removing this advance.',
+        error: 'ADVANCE_ALREADY_USED'
+      });
+    }
+
+    if (customer) {
+      customer.advanceBalance = Math.max(0, Number(((customer.advanceBalance || 0) - advance.amount).toFixed(2)));
+      customer.totalAdvanceDeposited = Math.max(0, Number(((customer.totalAdvanceDeposited || 0) - advance.amount).toFixed(2)));
+      await customer.save();
+    }
+
+    await JewelleryAdvance.findByIdAndDelete(advance._id);
+
+    if (req.user) {
+      await AuditLog.create({
+        userId: req.user._id,
+        userName: req.user.name,
+        action: 'JEWELLERY_ADVANCE_DELETED',
+        entityType: 'JewelleryAdvance',
+        entityId: advance._id,
+        details: {
+          receiptNumber: advance.receiptNumber,
+          customerName: advance.customerName,
+          amount: advance.amount
+        },
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent')
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: `Advance receipt '${advance.receiptNumber}' deleted successfully.`,
+      data: { advanceId: advance._id }
     });
   } catch (error) {
     next(error);
@@ -1275,5 +1841,10 @@ module.exports = {
   getInventory,
   addInventoryItem,
   getJewelleryDashboard,
-  getJewelleryCustomers
+  getJewelleryCustomers,
+  createJewelleryCustomer,
+  getAdvances,
+  recordAdvance,
+  updateAdvance,
+  deleteAdvance
 };

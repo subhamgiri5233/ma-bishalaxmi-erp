@@ -181,6 +181,12 @@ const Sidebar = ({ onClose, onToggleSidebar }) => {
       label: i18n.language === 'bn' ? 'সকল বিল ও চালান' : 'Invoices & Dues',
       icon: Receipt,
       visible: true
+    },
+    {
+      to: '/jewellery/customers',
+      label: i18n.language === 'bn' ? 'গ্রাহক ও অগ্রিম' : 'Customers & Advance',
+      icon: Users,
+      visible: true
     }
   ];
 

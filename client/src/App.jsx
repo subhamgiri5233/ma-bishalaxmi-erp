@@ -45,6 +45,7 @@ const PaddyTransportPage = lazy(() => import('./features/rice/PaddyTransportPage
 const JewelleryDashboardPage = lazy(() => import('./features/jewellery/JewelleryDashboardPage'));
 const JewelleryBillingPage = lazy(() => import('./features/jewellery/JewelleryBillingPage'));
 const JewelleryInvoicesPage = lazy(() => import('./features/jewellery/JewelleryInvoicesPage'));
+const JewelleryCustomersPage = lazy(() => import('./features/jewellery/JewelleryCustomersPage'));
 
 // Protected Route Guard
 const ProtectedRoute = ({ children }) => {
@@ -431,6 +432,14 @@ function App() {
           element={
             <JewelleryRoute>
               <JewelleryInvoicesPage />
+            </JewelleryRoute>
+          }
+        />
+        <Route
+          path="jewellery/customers"
+          element={
+            <JewelleryRoute>
+              <JewelleryCustomersPage />
             </JewelleryRoute>
           }
         />

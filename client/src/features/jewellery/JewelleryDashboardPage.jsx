@@ -90,6 +90,16 @@ const JewelleryDashboardPage = () => {
           </div>
 
           <Button
+            variant="outline"
+            onClick={() => navigate('/jewellery/customers')}
+            className="bg-black/35 border-emerald-400/50 text-emerald-200 hover:bg-emerald-950/60 hover:text-white text-xs font-bold"
+          >
+            {isBengali
+              ? `গ্রাহক অগ্রিম: ₹${Number(totals.totalAdvanceBalance || 0).toLocaleString('en-IN')}`
+              : `Advance Held: ₹${Number(totals.totalAdvanceBalance || 0).toLocaleString('en-IN')}`}
+          </Button>
+
+          <Button
             variant="primary"
             icon={Plus}
             onClick={() => navigate('/jewellery/billing')}
@@ -229,7 +239,7 @@ const JewelleryDashboardPage = () => {
                     </td>
                     <td className="py-3 px-3">
                       <div className="font-bold text-slate-900">{b.customerName}</div>
-                      <div className="text-[10px] text-slate-500">{b.village || '—'}</div>
+                      <div className="text-[10px] text-slate-500">{b.address || b.village || '—'}</div>
                     </td>
                     <td className="py-3 px-3">
                       <div className="truncate max-w-[170px] text-slate-800">

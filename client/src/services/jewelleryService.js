@@ -40,9 +40,29 @@ export const jewelleryService = {
     return api.post(`/jewellery/bills/${id}/pay-due`, paymentData);
   },
 
-  // Customers (strictly Jewellery module)
+  // Customers & Advance Bookings (strictly Jewellery module)
   getCustomers: async (params = {}) => {
     return api.get('/jewellery/customers', { params });
+  },
+
+  createCustomer: async (customerData) => {
+    return api.post('/jewellery/customers', customerData);
+  },
+
+  getAdvances: async (params = {}) => {
+    return api.get('/jewellery/advances', { params });
+  },
+
+  recordAdvance: async (advanceData) => {
+    return api.post('/jewellery/advances', advanceData);
+  },
+
+  updateAdvance: async (id, advanceData) => {
+    return api.put(`/jewellery/advances/${id}`, advanceData);
+  },
+
+  deleteAdvance: async (id, force = false) => {
+    return api.delete(`/jewellery/advances/${id}`, { params: { force } });
   },
 
   // Showcase Stock

@@ -291,7 +291,7 @@ const JewelleryInvoicesPage = () => {
                 <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
                   <th className="py-3 px-4">{isBengali ? 'তারিখ' : 'Date'}</th>
                   <th className="py-3 px-4">{isBengali ? 'বিল নং' : 'Bill No'}</th>
-                  <th className="py-3 px-4">{isBengali ? 'গ্রাহক ও গ্রাম' : 'Customer'}</th>
+                  <th className="py-3 px-4">{isBengali ? 'গ্রাহক ও ঠিকানা' : 'Customer & Address'}</th>
                   <th className="py-3 px-4">{isBengali ? 'অলঙ্কার সামগ্রী' : 'Ornaments'}</th>
                   <th className="py-3 px-4 text-right">{isBengali ? 'নেট সোনা' : 'Net Gold'}</th>
                   <th className="py-3 px-4 text-right">{isBengali ? 'বিল মূল্য' : 'Total Amount'}</th>
@@ -317,7 +317,7 @@ const JewelleryInvoicesPage = () => {
                     <td className="py-3.5 px-4">
                       <div className="font-bold text-slate-900">{b.customerName}</div>
                       <div className="text-[11px] text-slate-500">
-                        {b.village || b.address || '—'} {b.customerMobile ? `• ${b.customerMobile}` : ''}
+                        {b.address || b.village || '—'} {b.customerMobile ? `• ${b.customerMobile}` : ''}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
@@ -335,7 +335,12 @@ const JewelleryInvoicesPage = () => {
                       ₹{Number(b.finalBillAmount || 0).toLocaleString('en-IN')}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap font-semibold text-emerald-800 font-mono">
-                      ₹{Number(b.instantPaidAmount || 0).toLocaleString('en-IN')}
+                      <div>₹{Number(b.instantPaidAmount || 0).toLocaleString('en-IN')}</div>
+                      {Number(b.advanceAdjusted || 0) > 0 && (
+                        <div className="text-[10px] text-teal-700 font-bold">
+                          +Adv: ₹{Number(b.advanceAdjusted).toLocaleString('en-IN')}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-4 text-right whitespace-nowrap font-bold text-rose-700 font-mono">
                       {b.remainingDueAmount > 0 ? `₹${Number(b.remainingDueAmount).toLocaleString('en-IN')}` : '₹0'}

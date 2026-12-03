@@ -22,8 +22,13 @@ router.put('/bills/:id', hasPermission('canCreateJewelleryBill'), jewelleryContr
 router.delete('/bills/:id', hasPermission('canManageJewellery'), jewelleryController.deleteBill);
 router.post('/bills/:id/pay-due', hasPermission('canCreateJewelleryBill'), jewelleryController.payBillDue);
 
-// Jewellery Customers (strictly isolated)
+// Jewellery Customers & Advance Bookings (strictly isolated)
 router.get('/customers', jewelleryController.getJewelleryCustomers);
+router.post('/customers', hasPermission('canCreateJewelleryBill'), jewelleryController.createJewelleryCustomer);
+router.get('/advances', jewelleryController.getAdvances);
+router.post('/advances', hasPermission('canCreateJewelleryBill'), jewelleryController.recordAdvance);
+router.put('/advances/:id', hasPermission('canCreateJewelleryBill'), jewelleryController.updateAdvance);
+router.delete('/advances/:id', hasPermission('canManageJewellery'), jewelleryController.deleteAdvance);
 
 // Showcase Ready Stock
 router.get('/inventory', jewelleryController.getInventory);

@@ -50,6 +50,16 @@ const customerSchema = new mongoose.Schema(
       type: Number,
       default: 0
     },
+    advanceBalance: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    totalAdvanceDeposited: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
     lastTransactionDate: {
       type: Date,
       default: null
