@@ -202,7 +202,7 @@ _This advance amount can be adjusted against your future purchases._`;
             </div>
             <div>
               <h2 className="font-bold text-slate-900 text-sm">
-                {isMahajon ? 'MAHAJON ADVANCE VOUCHER (OWNER PAID)' : 'CUSTOMER ADVANCE RECEIPT'}
+                {isMahajon ? 'YOU SENT ADVANCE — MAHAJON VOUCHER' : 'YOU RECEIVED ADVANCE — CUSTOMER RECEIPT'}
               </h2>
               <span className="text-[11px] text-slate-700 font-mono font-bold">
                 {isMahajon ? 'Voucher No:' : 'Receipt No:'} {docNumber}
@@ -306,8 +306,8 @@ _This advance amount can be adjusted against your future purchases._`;
               <div className={`text-center my-3 py-1.5 border ${isMahajon ? 'bg-amber-50 border-amber-700 text-amber-950' : 'bg-emerald-50 border-emerald-800 text-emerald-950'}`}>
                 <span className="font-black text-sm tracking-widest uppercase">
                   {isMahajon
-                    ? 'MAHAJON ADVANCE PAYMENT VOUCHER (PAID BY SHOP OWNER)'
-                    : 'CUSTOMER ADVANCE DEPOSIT RECEIPT'}
+                    ? 'YOU SENT ADVANCE • MAHAJON PAYMENT VOUCHER'
+                    : 'YOU RECEIVED ADVANCE • CUSTOMER DEPOSIT RECEIPT'}
                 </span>
               </div>
 
@@ -355,7 +355,7 @@ _This advance amount can be adjusted against your future purchases._`;
               <div className="border border-slate-700 p-4 bg-slate-50/40 space-y-2 text-xs">
                 <div className="flex justify-between items-center border-b border-slate-300 pb-2">
                   <span className="font-bold text-slate-700 uppercase">
-                    {isMahajon ? 'Advance Paid to Mahajon:' : 'Advance Received From Customer:'}
+                    {isMahajon ? 'You Sent Advance (To Mahajon):' : 'You Received Advance (From Customer):'}
                   </span>
                   <span className={`text-xl font-black font-mono ${isMahajon ? 'text-amber-800' : 'text-emerald-800'}`}>
                     ₹{Number(advance.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -418,7 +418,7 @@ _This advance amount can be adjusted against your future purchases._`;
                 <div className="text-[9px]">Rakshaskhali High School Bazar, S24PGS</div>
                 <div className="text-[9px] font-bold">Mob: 8348451793 / 9735647486</div>
                 <div className="text-[10px] mt-1 font-black uppercase border border-slate-800 py-0.5">
-                  {isMahajon ? '*** MAHAJON ADVANCE VOUCHER ***' : '*** CUSTOMER ADVANCE SLIP ***'}
+                  {isMahajon ? '*** YOU SENT ADVANCE (MAHAJON) ***' : '*** YOU RECEIVED ADVANCE (CUSTOMER) ***'}
                 </div>
               </div>
 
@@ -457,7 +457,7 @@ _This advance amount can be adjusted against your future purchases._`;
 
               <div className="py-2.5 border-b border-dashed border-slate-800 space-y-1">
                 <div className="flex justify-between text-xs font-black">
-                  <span>{isMahajon ? 'ADVANCE PAID:' : 'ADVANCE RCVD:'}</span>
+                  <span>{isMahajon ? 'YOU SENT ADV:' : 'YOU RCVD ADV:'}</span>
                   <span>₹{Number(advance.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
                 <div className="flex justify-between text-[10px]">

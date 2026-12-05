@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Building2,
@@ -25,17 +25,20 @@ import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
 import EnterpriseAdvancePrintModal from '../enterprise/EnterpriseAdvancePrintModal';
+import EnterpriseAdvanceOverviewStrip from '../enterprise/EnterpriseAdvanceOverviewStrip';
 import { formatBillDateTime } from '../../utils/dateFormat';
 
 const MahajonsPage = () => {
   const { i18n } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { hasRole, hasPermission } = useAuth();
   const isBengali = i18n.language === 'bn';
 
   const canRecord = hasRole('ADMIN') || hasPermission('canRecordPurchases');
 
-  const [activeTab, setActiveTab] = useState('MAHAJONS'); // 'MAHAJONS' | 'ADVANCES'
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'ADVANCES' ? 'ADVANCES' : 'MAHAJONS'); // 'MAHAJONS' | 'ADVANCES'
+  const [advOverviewRefreshKey, setAdvOverviewRefreshKey] = useState(0);
   const [mahajons, setMahajons] = useState([]);
   const [advances, setAdvances] = useState([]);
   const [summary, setSummary] = useState({
@@ -110,6 +113,7 @@ const MahajonsPage = () => {
       if (advRes.success) {
         setAdvances(advRes.data?.advances || []);
       }
+      setAdvOverviewRefreshKey((k) => k + 1);
     } catch (err) {
       console.error('Failed to load mahajons & advances:', err);
     } finally {
@@ -125,6 +129,20 @@ const MahajonsPage = () => {
   }, [searchQuery]);
 
   const mahajonsWithAdvCount = mahajons.filter((m) => (Number(m.advanceBalance) || 0) > 0).length;
+
+  useEffect(() => {
+    const qTab = searchParams.get('tab');
+    const qOpenAdv = searchParams.get('openAdvance');
+    if (qTab === 'ADVANCES') {
+      setActiveTab('ADVANCES');
+    }
+    if (qOpenAdv === '1') {
+      openGiveAdvanceModal(null);
+      const next = new URLSearchParams(searchParams);
+      next.delete('openAdvance');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams]);
 
   const openGiveAdvanceModal = (preselectedMahajon = null) => {
     setEditingAdvanceId(null);
@@ -293,14 +311,21 @@ const MahajonsPage = () => {
             </Button>
             <Button
               onClick={() => openGiveAdvanceModal(null)}
-              className="bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm"
+              className="bg-amber-600 hover:bg-amber-700 text-white shadow-sm"
             >
               <Wallet className="w-4 h-4 mr-1.5" />
-              {isBengali ? 'মহাজনকে অগ্রিম দিন' : '+ Give Advance to Mahajon'}
+              {isBengali ? '+ মহাজনকে অগ্রিম পাঠান (প্রদত্ত)' : '+ Send Advance (You Sent)'}
             </Button>
           </div>
         )}
       </div>
+
+      {/* Advance Flow Summary: You Received vs You Sent */}
+      <EnterpriseAdvanceOverviewStrip
+        currentSection="MAHAJONS"
+        refreshKey={advOverviewRefreshKey}
+        onSendAdvanceClick={() => openGiveAdvanceModal(null)}
+      />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -308,13 +333,13 @@ const MahajonsPage = () => {
           <div className="flex justify-between items-start">
             <div>
               <p className="text-[11px] font-bold uppercase text-emerald-800">
-                {isBengali ? 'মহাজনের কাছে জমা অগ্রিম' : 'Advance Held by Mahajons'}
+                {isBengali ? 'আপনি পাঠিয়েছেন — সক্রিয় ব্যালেন্স' : 'You Sent Advance (Active)'}
               </p>
               <h3 className="text-lg sm:text-xl font-black text-slate-900 mt-1 font-mono">
                 ₹{Number(summary.totalAdvanceBalance || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
               </h3>
               <p className="text-[11px] text-emerald-700 mt-1">
-                {mahajonsWithAdvCount} {isBengali ? 'জন মহাজনের কাছে অগ্রিম বাকি' : 'Mahajons hold advance'}
+                {mahajonsWithAdvCount} {isBengali ? 'জন মহাজনের কাছে অগ্রিম বাকি' : 'Mahajons hold your advance'}
               </p>
             </div>
             <div className="p-2 bg-emerald-100 rounded-lg text-emerald-700 hidden sm:block">
@@ -327,7 +352,7 @@ const MahajonsPage = () => {
           <div className="flex justify-between items-start">
             <div>
               <p className="text-[11px] font-bold uppercase text-amber-800">
-                {isBengali ? 'মোট প্রদত্ত অগ্রিম' : 'Total Advance Paid'}
+                {isBengali ? 'মোট অগ্রিম আপনি পাঠিয়েছেন' : 'Total Advance You Sent'}
               </p>
               <h3 className="text-lg sm:text-xl font-black text-slate-900 mt-1 font-mono">
                 ₹{Number(summary.totalAdvanceGiven || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
@@ -396,7 +421,7 @@ const MahajonsPage = () => {
               activeTab === 'ADVANCES' ? 'bg-white text-emerald-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {isBengali ? `অগ্রিম ভাউচার সমূহ (${advances.length})` : `Individual Advance Vouchers (${advances.length})`}
+            {isBengali ? `আপনি পাঠিয়েছেন — অগ্রিম ভাউচার (${advances.length})` : `You Sent Advances (${advances.length})`}
           </button>
         </div>
 

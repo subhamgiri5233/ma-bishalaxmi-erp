@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Users,
@@ -25,6 +25,7 @@ import Modal from '../../components/common/Modal';
 import Badge from '../../components/common/Badge';
 import CustomerBillingPrintModal from './CustomerBillingPrintModal';
 import EnterpriseAdvancePrintModal from '../enterprise/EnterpriseAdvancePrintModal';
+import EnterpriseAdvanceOverviewStrip from '../enterprise/EnterpriseAdvanceOverviewStrip';
 
 const getTodayLocalDate = () => {
   const now = new Date();
@@ -37,8 +38,10 @@ const getTodayLocalDate = () => {
 const CustomersPage = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('CUSTOMERS'); // 'CUSTOMERS' | 'ADVANCES'
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') === 'ADVANCES' ? 'ADVANCES' : 'CUSTOMERS'); // 'CUSTOMERS' | 'ADVANCES'
+  const [advOverviewRefreshKey, setAdvOverviewRefreshKey] = useState(0);
   const [customers, setCustomers] = useState([]);
   const [allCustomers, setAllCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -288,6 +291,7 @@ const CustomersPage = () => {
         if (res.success) {
           setAdvanceModalOpen(false);
           setEditingAdvance(null);
+          setAdvOverviewRefreshKey((k) => k + 1);
           await Promise.all([fetchCustomers(), fetchAdvances()]);
         }
       } else {
@@ -306,6 +310,7 @@ const CustomersPage = () => {
         });
         if (res.success && res.data?.advance) {
           setAdvanceModalOpen(false);
+          setAdvOverviewRefreshKey((k) => k + 1);
           await Promise.all([fetchCustomers(), fetchAdvances()]);
           setPrintAdvance(res.data.advance);
         }
@@ -325,6 +330,7 @@ const CustomersPage = () => {
       await customerService.deleteAdvance(deletingAdvance._id, force);
       setDeletingAdvance(null);
       setDeleteAdvNeedsForce(false);
+      setAdvOverviewRefreshKey((k) => k + 1);
       await Promise.all([fetchCustomers(), fetchAdvances()]);
     } catch (err) {
       setDeleteAdvError(err.message || 'Failed to delete advance receipt');
@@ -335,6 +341,20 @@ const CustomersPage = () => {
       setDeleteAdvLoading(false);
     }
   };
+
+  useEffect(() => {
+    const qTab = searchParams.get('tab');
+    const qOpenAdv = searchParams.get('openAdvance');
+    if (qTab === 'ADVANCES') {
+      setActiveTab('ADVANCES');
+    }
+    if (qOpenAdv === '1') {
+      handleOpenAdvanceModal(null);
+      const next = new URLSearchParams(searchParams);
+      next.delete('openAdvance');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams]);
 
   return (
     <div className="space-y-6">
@@ -358,15 +378,22 @@ const CustomersPage = () => {
             onClick={() => handleOpenAdvanceModal(null)}
             variant="outline"
             icon={Wallet}
-            className="border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 whitespace-nowrap"
+            className="border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 whitespace-nowrap"
           >
-            {i18n.language === 'bn' ? '+ গ্রাহকের অগ্রিম নিন' : '+ Collect Customer Advance'}
+            {i18n.language === 'bn' ? '+ গ্রাহক থেকে অগ্রিম নিন (প্রাপ্ত)' : '+ Receive Advance (You Received)'}
           </Button>
           <Button onClick={handleOpenAddModal} variant="primary" icon={Plus} className="whitespace-nowrap">
             {i18n.language === 'bn' ? 'নতুন গ্রাহক' : 'Add Customer'}
           </Button>
         </div>
       </div>
+
+      {/* Advance Flow Summary: You Received vs You Sent */}
+      <EnterpriseAdvanceOverviewStrip
+        currentSection="CUSTOMERS"
+        refreshKey={advOverviewRefreshKey}
+        onReceiveAdvanceClick={() => handleOpenAdvanceModal(null)}
+      />
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -378,7 +405,7 @@ const CustomersPage = () => {
         </Card>
         <Card className="p-4 border-l-4 border-l-amber-500">
           <div className="text-xs font-semibold text-slate-500 uppercase">
-            {i18n.language === 'bn' ? 'সক্রিয় গ্রাহক অগ্রিম' : 'Active Customer Advance'}
+            {i18n.language === 'bn' ? 'আপনি অগ্রিম পেয়েছেন (সক্রিয়)' : 'You Received Advance (Active)'}
           </div>
           <div className="text-xl sm:text-2xl font-bold text-amber-700 mt-1">₹{(summary.totalAdvanceSum || 0).toLocaleString('en-IN')}</div>
         </Card>
@@ -420,7 +447,7 @@ const CustomersPage = () => {
           }`}
         >
           <Receipt className="w-4 h-4" />
-          <span>{i18n.language === 'bn' ? `অগ্রিম জমার রসিদ (${advances.length})` : `Customer Advance Receipts (${advances.length})`}</span>
+          <span>{i18n.language === 'bn' ? `আপনি পেয়েছেন — অগ্রিম রসিদ (${advances.length})` : `You Received Advances (${advances.length})`}</span>
         </button>
       </div>
 
