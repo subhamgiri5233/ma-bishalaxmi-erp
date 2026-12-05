@@ -130,7 +130,8 @@ const SaleReceiptPrintModal = ({ isOpen, onClose, sale, customerDueBalance = nul
     '';
 
   const upiId = '8927797623@slc';
-  const upiPayable = Math.round(isDueSale ? Number(sale.dueAmount) : Number(sale.totalAmount || 0));
+  const advAdjusted = Number(sale.advanceAdjusted || 0);
+  const upiPayable = Math.round(isDueSale ? Number(sale.dueAmount) : Math.max(0, Number(sale.totalAmount || 0) - advAdjusted));
   const upiIntent = `upi://pay?pa=${upiId}&pn=Ma%20Bishalaxmi%20Enterprise&am=${upiPayable}&tn=Invoice%20${sale.invoiceNumber}&cu=INR`;
   const upiQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&margin=0&data=${encodeURIComponent(upiIntent)}`;
 
@@ -149,7 +150,7 @@ Your sales memo has been recorded:
 📅 *Date:* ${formattedDate}
 📦 *Items:* ${items.map((i) => `${i.categoryName} (${i.quantity} ${i.unit})`).join(', ')}
 💰 *Total Amount:* ₹${Number(sale.totalAmount || 0).toLocaleString('en-IN')}
-💵 *Paid Amount:* ₹${Number(sale.amountPaid || 0).toLocaleString('en-IN')}
+${advAdjusted > 0 ? `🏦 *Advance Adjusted:* -₹${advAdjusted.toLocaleString('en-IN')}\n` : ''}💵 *Paid Amount:* ₹${Number(sale.amountPaid || 0).toLocaleString('en-IN')}
 ${isDueSale ? `⚠️ *Remaining Due Balance:* ₹${Number(sale.dueAmount).toLocaleString('en-IN')}` : '✅ *Payment:* Fully Paid'}
 
 _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
@@ -450,6 +451,12 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                   <span>GRAND TOTAL:</span>
                   <span>₹{sale.totalAmount?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
+                {advAdjusted > 0 && (
+                  <div className="flex justify-between text-amber-800 font-semibold">
+                    <span>ADVANCE ADJUSTED:</span>
+                    <span>-₹{advAdjusted.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-800">
                   <span>PAID AMOUNT:</span>
                   <span className="font-bold">₹{sale.amountPaid?.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
@@ -874,6 +881,14 @@ _Thank you for doing business with Ma Bishalaxmi Enterprise!_`;
                         ₹{Number(sale.totalAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
+                    {advAdjusted > 0 && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px', color: '#b45309', fontWeight: 700 }}>
+                        <span>Advance Adjusted:</span>
+                        <span style={{ fontFamily: 'monospace' }}>
+                          -₹{advAdjusted.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                        </span>
+                      </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px', color: '#047857', fontWeight: 700 }}>
                       <span>Amount Paid:</span>
                       <span style={{ fontFamily: 'monospace' }}>

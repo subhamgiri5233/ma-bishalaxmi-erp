@@ -148,6 +148,11 @@ const saleSchema = new mongoose.Schema(
       default: 0,
       min: 0
     },
+    advanceAdjusted: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
     dueAmount: {
       type: Number,
       default: 0,

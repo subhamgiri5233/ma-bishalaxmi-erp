@@ -23,6 +23,23 @@ export const customerService = {
 
   getCustomerProfile360: async (id) => {
     return api.get(`/customers/${id}/profile-360`);
+  },
+
+  // Enterprise Customer Advance Bookings
+  getAdvances: async (params = {}) => {
+    return api.get('/customers/advances', { params });
+  },
+
+  recordAdvance: async (advanceData) => {
+    return api.post('/customers/advances', advanceData);
+  },
+
+  updateAdvance: async (id, advanceData) => {
+    return api.put(`/customers/advances/${id}`, advanceData);
+  },
+
+  deleteAdvance: async (id, force = false) => {
+    return api.delete(`/customers/advances/${id}`, { params: { force } });
   }
 };
 

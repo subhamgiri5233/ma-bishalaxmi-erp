@@ -14,6 +14,7 @@ const PurchasesPage = lazy(() => import('./features/purchases/PurchasesPage'));
 const SalesPage = lazy(() => import('./features/sales/SalesPage'));
 const CustomersPage = lazy(() => import('./features/customers/CustomersPage'));
 const CustomerDuesPage = lazy(() => import('./features/customers/CustomerDuesPage'));
+const MahajonsPage = lazy(() => import('./features/mahajons/MahajonsPage'));
 const CustomerProfilePage = lazy(() => import('./features/customers/CustomerProfilePage'));
 const InventoryPage = lazy(() => import('./features/inventory/InventoryPage'));
 const ReportsPage = lazy(() => import('./features/reports/ReportsPage'));
@@ -237,6 +238,14 @@ function App() {
           element={
             <BusinessRoute>
               <CustomerDuesPage />
+            </BusinessRoute>
+          }
+        />
+        <Route
+          path="mahajons"
+          element={
+            <BusinessRoute>
+              <MahajonsPage />
             </BusinessRoute>
           }
         />

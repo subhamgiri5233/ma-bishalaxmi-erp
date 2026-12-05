@@ -5,13 +5,25 @@ const {
   createCustomer,
   updateCustomer,
   deleteCustomer,
-  getCustomerProfile360
+  getCustomerProfile360,
+  getEnterpriseAdvances,
+  recordEnterpriseAdvance,
+  updateEnterpriseAdvance,
+  deleteEnterpriseAdvance
 } = require('../controllers/customerController');
 const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
 router.use(authenticateToken);
+
+router.route('/advances')
+  .get(getEnterpriseAdvances)
+  .post(recordEnterpriseAdvance);
+
+router.route('/advances/:id')
+  .put(updateEnterpriseAdvance)
+  .delete(deleteEnterpriseAdvance);
 
 router.route('/')
   .get(getCustomers)

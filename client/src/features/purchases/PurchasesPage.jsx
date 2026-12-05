@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ShoppingBag,
@@ -13,10 +14,12 @@ import {
   RefreshCw,
   Printer,
   Edit2,
-  Trash2
+  Trash2,
+  Building2
 } from 'lucide-react';
 import { purchaseService } from '../../services/purchaseService';
 import { categoryService } from '../../services/categoryService';
+import { mahajonService } from '../../services/mahajonService';
 import { useAuth } from '../../context/AuthContext';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
@@ -34,12 +37,14 @@ const generateAutoInvoiceRef = () => {
 
 const PurchasesPage = () => {
   const { t, i18n } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { hasRole, hasPermission } = useAuth();
   const canRecord = hasRole('ADMIN') || hasPermission('canRecordPurchases');
   const isAdmin = hasRole('ADMIN');
 
   const [purchases, setPurchases] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [mahajons, setMahajons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -66,10 +71,38 @@ const PurchasesPage = () => {
   const [conversionFactor, setConversionFactor] = useState('1');
   const [totalAmount, setTotalAmount] = useState('');
   const [supplierName, setSupplierName] = useState('');
+  const [supplierMode, setSupplierMode] = useState('MAHAJON'); // 'MAHAJON' | 'MANUAL'
+  const [selectedMahajonId, setSelectedMahajonId] = useState('');
+  const [advanceAdjusted, setAdvanceAdjusted] = useState('');
+  const [paidAmount, setPaidAmount] = useState('');
+  const [paymentMode, setPaymentMode] = useState('CASH');
   const [invoiceRefNumber, setInvoiceRefNumber] = useState(generateAutoInvoiceRef());
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState('');
   const [formLoading, setFormLoading] = useState(false);
+
+  const activeMahajon = mahajons.find((m) => m._id === selectedMahajonId);
+  const totalCostNum = Math.max(0, Number(totalAmount || 0));
+  const editHeldMahajonAdv =
+    editingPurchase &&
+    editingPurchase.status !== 'CANCELLED' &&
+    supplierMode === 'MAHAJON' &&
+    String(typeof editingPurchase.mahajonId === 'object' ? editingPurchase.mahajonId?._id : editingPurchase.mahajonId) ===
+      String(selectedMahajonId)
+      ? Number(editingPurchase.advanceAdjusted || 0)
+      : 0;
+  const availableMahajonAdvance =
+    supplierMode === 'MAHAJON' && activeMahajon
+      ? Number((Number(activeMahajon.advanceBalance || 0) + editHeldMahajonAdv).toFixed(2))
+      : 0;
+  const maxMahajonAdvance = Math.max(0, Number(Math.min(totalCostNum, availableMahajonAdvance).toFixed(2)));
+  const numMahajonAdvAdj =
+    supplierMode === 'MAHAJON' ? Math.min(Math.max(0, Number(advanceAdjusted || 0)), maxMahajonAdvance) : 0;
+  const netPayableAfterAdv = Math.max(0, Number((totalCostNum - numMahajonAdvAdj).toFixed(2)));
+  const numPaidAmount =
+    supplierMode === 'MAHAJON' ? Math.max(0, Math.min(netPayableAfterAdv, Number(paidAmount || 0))) : totalCostNum;
+  const calculatedDueToMahajon =
+    supplierMode === 'MAHAJON' ? Math.max(0, Number((netPayableAfterAdv - numPaidAmount).toFixed(2))) : 0;
 
   // Active category details
   const activeCategory = categories.find((c) => c._id === selectedCategoryId);
@@ -137,12 +170,18 @@ const PurchasesPage = () => {
 
   const fetchCategories = async () => {
     try {
-      const res = await categoryService.getCategories({ status: 'ACTIVE' });
-      if (res.success && res.data?.categories) {
-        setCategories(res.data.categories);
+      const [catRes, mahRes] = await Promise.all([
+        categoryService.getCategories({ status: 'ACTIVE' }),
+        mahajonService.getMahajons({ limit: 500 })
+      ]);
+      if (catRes.success && catRes.data?.categories) {
+        setCategories(catRes.data.categories);
+      }
+      if (mahRes.success && mahRes.data?.mahajons) {
+        setMahajons(mahRes.data.mahajons);
       }
     } catch (err) {
-      console.error('Failed to fetch categories:', err);
+      console.error('Failed to fetch categories/mahajons:', err);
     }
   };
 
@@ -150,6 +189,31 @@ const PurchasesPage = () => {
     fetchPurchases();
     fetchCategories();
   }, [search, startDate, endDate]);
+
+  useEffect(() => {
+    const qMahId = searchParams.get('mahajonId');
+    if (qMahId && mahajons.length > 0 && categories.length > 0) {
+      const firstCat = categories[0];
+      setEditingPurchase(null);
+      setSelectedCategoryId(firstCat?._id || '');
+      setPurchaseUnit(firstCat?.unit || 'Bag');
+      setConversionFactor('1');
+      setPurchaseDate(new Date().toISOString().split('T')[0]);
+      setQuantity('');
+      setTotalAmount('');
+      setSupplierMode('MAHAJON');
+      setSelectedMahajonId(qMahId);
+      setAdvanceAdjusted('');
+      setPaidAmount('');
+      setPaymentMode('CASH');
+      setSupplierName('');
+      setInvoiceRefNumber(generateAutoInvoiceRef());
+      setNotes('');
+      setFormError('');
+      setIsAddModalOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, mahajons, categories]);
 
   const handleOpenAddModal = () => {
     const firstCat = categories[0];
@@ -160,6 +224,11 @@ const PurchasesPage = () => {
     setPurchaseDate(new Date().toISOString().split('T')[0]);
     setQuantity('');
     setTotalAmount('');
+    setSupplierMode(mahajons.length > 0 ? 'MAHAJON' : 'MANUAL');
+    setSelectedMahajonId('');
+    setAdvanceAdjusted('');
+    setPaidAmount('');
+    setPaymentMode('CASH');
     setSupplierName('');
     setInvoiceRefNumber(generateAutoInvoiceRef());
     setNotes('');
@@ -177,6 +246,7 @@ const PurchasesPage = () => {
       txUnit !== baseUnit && qtyVal > 0 && baseQtyVal > 0
         ? Number((baseQtyVal / qtyVal).toFixed(3))
         : 1;
+    const mahId = typeof p.mahajonId === 'object' ? p.mahajonId?._id : p.mahajonId;
 
     setEditingPurchase(p);
     setSelectedCategoryId(catId);
@@ -185,6 +255,11 @@ const PurchasesPage = () => {
     setPurchaseDate(p.purchaseDate ? new Date(p.purchaseDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]);
     setQuantity(String(p.quantity ?? ''));
     setTotalAmount(String(p.totalAmount ?? ''));
+    setSupplierMode(mahId ? 'MAHAJON' : 'MANUAL');
+    setSelectedMahajonId(mahId || '');
+    setAdvanceAdjusted(Number(p.advanceAdjusted || 0) > 0 ? String(p.advanceAdjusted) : '');
+    setPaidAmount(mahId && p.paidAmount !== undefined && p.paidAmount !== null ? String(p.paidAmount) : '');
+    setPaymentMode(p.paymentMode || 'CASH');
     setSupplierName(p.supplierName || '');
     setInvoiceRefNumber(p.invoiceRefNumber || '');
     setNotes(p.notes || '');
@@ -218,6 +293,10 @@ const PurchasesPage = () => {
 
     try {
       setFormLoading(true);
+      const effectiveSupplierName =
+        supplierMode === 'MAHAJON' && activeMahajon
+          ? activeMahajon.firmName || activeMahajon.name
+          : supplierName.trim();
       const payload = {
         categoryId: selectedCategoryId,
         purchaseDate,
@@ -225,7 +304,11 @@ const PurchasesPage = () => {
         unit: purchaseUnit,
         conversionFactor: activeCategory && purchaseUnit !== activeCategory.unit ? Number(conversionFactor) : 1,
         totalAmount: Number(totalAmount),
-        supplierName: supplierName.trim(),
+        mahajonId: supplierMode === 'MAHAJON' && selectedMahajonId ? selectedMahajonId : null,
+        advanceAdjusted: supplierMode === 'MAHAJON' && selectedMahajonId ? numMahajonAdvAdj : 0,
+        paidAmount: supplierMode === 'MAHAJON' && selectedMahajonId ? numPaidAmount : Number(totalAmount),
+        paymentMode: paymentMode || 'CASH',
+        supplierName: effectiveSupplierName,
         invoiceRefNumber: (invoiceRefNumber || generateAutoInvoiceRef()).trim(),
         notes: notes.trim()
       };
@@ -410,9 +493,30 @@ const PurchasesPage = () => {
                         {Number(p.quantity || 0).toLocaleString('en-IN')} {p.unit}
                       </td>
                       <td className="py-3 px-4 text-slate-700 font-medium">₹{Number(unitRate).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-                      <td className="py-3 px-4 font-bold text-slate-900">₹{p.totalAmount?.toLocaleString('en-IN')}</td>
+                      <td className="py-3 px-4 font-bold text-slate-900">
+                        <div>₹{p.totalAmount?.toLocaleString('en-IN')}</div>
+                        {Number(p.advanceAdjusted || 0) > 0 && (
+                          <div className="text-[11px] font-semibold text-amber-700">
+                            Adv Adj: -₹{Number(p.advanceAdjusted).toLocaleString('en-IN')}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-3 px-4 text-slate-600">
-                        {p.supplierName || (i18n.language === 'bn' ? 'সাধারণ সরবরাহকারী' : 'General Supplier')}
+                        <div>{p.supplierName || (i18n.language === 'bn' ? 'সাধারণ সরবরাহকারী' : 'General Supplier')}</div>
+                        {(p.mahajonId?.mahajonId || Number(p.dueToMahajon || 0) > 0) && (
+                          <div className="text-[11px] text-slate-500 flex flex-wrap gap-1 mt-0.5">
+                            {p.mahajonId?.mahajonId && (
+                              <span className="font-mono bg-amber-50 text-amber-800 px-1.5 rounded border border-amber-200">
+                                {p.mahajonId.mahajonId}
+                              </span>
+                            )}
+                            {Number(p.dueToMahajon || 0) > 0 && (
+                              <span className="font-semibold text-rose-600">
+                                Due: ₹{Number(p.dueToMahajon).toLocaleString('en-IN')}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <Badge variant={isCancelled ? 'danger' : 'success'}>
@@ -619,13 +723,167 @@ const PurchasesPage = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Input
-              label={i18n.language === 'bn' ? 'সরবরাহকারীর নাম' : 'Supplier Name'}
-              placeholder="e.g. Ultratech Depot"
-              value={supplierName}
-              onChange={(e) => setSupplierName(e.target.value)}
-            />
+          {/* Mahajon / Supplier & Advance Settlement Box */}
+          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-amber-600" />
+                <span>{i18n.language === 'bn' ? 'মহাজন / সরবরাহকারী নির্বাচন' : 'Supplier / Mahajon Selection'}</span>
+              </span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setSupplierMode('MAHAJON')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
+                    supplierMode === 'MAHAJON'
+                      ? 'bg-amber-600 text-white border-amber-600'
+                      : 'bg-white text-slate-600 border-slate-300'
+                  }`}
+                >
+                  Registered Mahajon
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSupplierMode('MANUAL');
+                    setSelectedMahajonId('');
+                    setAdvanceAdjusted('');
+                    setPaidAmount('');
+                  }}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
+                    supplierMode === 'MANUAL'
+                      ? 'bg-brand-600 text-white border-brand-600'
+                      : 'bg-white text-slate-600 border-slate-300'
+                  }`}
+                >
+                  Manual Supplier
+                </button>
+              </div>
+            </div>
+
+            {supplierMode === 'MAHAJON' ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    {i18n.language === 'bn' ? 'মহাজন নির্বাচন করুন' : 'Select Mahajon'}
+                  </label>
+                  <select
+                    value={selectedMahajonId}
+                    onChange={(e) => {
+                      setSelectedMahajonId(e.target.value);
+                      setAdvanceAdjusted('');
+                    }}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    <option value="">-- Optional: Select Registered Mahajon --</option>
+                    {mahajons.map((m) => (
+                      <option key={m._id} value={m._id}>
+                        {m.name} ({m.mahajonId}){Number(m.advanceBalance || 0) > 0 ? ` — Adv: ₹${Number(m.advanceBalance).toLocaleString('en-IN')}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {activeMahajon && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-amber-950">{activeMahajon.name}</span>
+                        {activeMahajon.firmName && (
+                          <span className="text-amber-800 ml-1">({activeMahajon.firmName})</span>
+                        )}
+                      </div>
+                      <span className="font-bold text-emerald-700 bg-white px-2 py-0.5 rounded border border-amber-300">
+                        Advance Balance with Mahajon: ₹{availableMahajonAdvance.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+
+                    {availableMahajonAdvance > 0 && (
+                      <div className="flex flex-wrap items-end justify-between gap-2 pt-1">
+                        <div className="flex-1 min-w-[160px]">
+                          <Input
+                            label="Adjust From Mahajon Advance (₹)"
+                            type="number"
+                            min="0"
+                            max={maxMahajonAdvance}
+                            step="0.01"
+                            placeholder="0"
+                            value={advanceAdjusted}
+                            onChange={(e) => setAdvanceAdjusted(e.target.value)}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setAdvanceAdjusted(String(maxMahajonAdvance))}
+                          className="px-3 py-2 rounded-lg bg-amber-600 text-white font-semibold hover:bg-amber-700 whitespace-nowrap"
+                        >
+                          Apply Max (₹{maxMahajonAdvance.toLocaleString('en-IN')})
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-end pt-1">
+                      <div>
+                        <Input
+                          label="Cash / Bank Paid Now (₹)"
+                          type="number"
+                          min="0"
+                          max={netPayableAfterAdv}
+                          step="0.01"
+                          placeholder="0"
+                          value={paidAmount}
+                          onChange={(e) => setPaidAmount(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Mode</label>
+                        <select
+                          value={paymentMode}
+                          onChange={(e) => setPaymentMode(e.target.value)}
+                          className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                        >
+                          <option value="CASH">Cash</option>
+                          <option value="UPI">UPI</option>
+                          <option value="BANK_TRANSFER">Bank Transfer</option>
+                          <option value="ONLINE">Online</option>
+                          <option value="CHEQUE">Cheque</option>
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPaidAmount(String(netPayableAfterAdv))}
+                        className="px-2.5 py-2 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 whitespace-nowrap"
+                      >
+                        Pay Full Bal (₹{netPayableAfterAdv.toLocaleString('en-IN')})
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap justify-between gap-2 pt-1 border-t border-amber-200 font-semibold">
+                      <span className="text-slate-700">
+                        Adv Adjusted: <strong className="text-amber-800">₹{numMahajonAdvAdj.toLocaleString('en-IN')}</strong>
+                      </span>
+                      <span className="text-slate-700">
+                        Paid Now: <strong className="text-emerald-700">₹{numPaidAmount.toLocaleString('en-IN')}</strong>
+                      </span>
+                      <span className="text-slate-700">
+                        Due to Mahajon:{' '}
+                        <strong className={calculatedDueToMahajon > 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                          ₹{calculatedDueToMahajon.toLocaleString('en-IN')}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Input
+                label={i18n.language === 'bn' ? 'সরবরাহকারীর নাম' : 'Supplier Name'}
+                placeholder="e.g. Ultratech Depot"
+                value={supplierName}
+                onChange={(e) => setSupplierName(e.target.value)}
+              />
+            )}
+
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-semibold text-slate-700">
@@ -646,7 +904,7 @@ const PurchasesPage = () => {
                 placeholder="e.g. PINV-20261110-1234"
                 value={invoiceRefNumber}
                 onChange={(e) => setInvoiceRefNumber(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono font-medium text-slate-900 bg-slate-50/70"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 font-mono font-medium text-slate-900 bg-white"
               />
             </div>
           </div>

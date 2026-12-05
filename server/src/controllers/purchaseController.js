@@ -36,6 +36,7 @@ const getPurchases = async (req, res, next) => {
     const [purchases, total, totals] = await Promise.all([
       Purchase.find(query)
         .populate('categoryId', 'name code unit')
+        .populate('mahajonId', 'mahajonId name firmName mobileNumber advanceBalance')
         .populate('recordedBy', 'name mobileNumber')
         .sort({ purchaseDate: -1, createdAt: -1 })
         .skip(skip)

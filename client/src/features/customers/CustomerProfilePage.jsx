@@ -168,11 +168,16 @@ const CustomerProfilePage = () => {
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{customer.name}</h1>
               <span className="font-mono text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-semibold border border-slate-200">
                 {customer.customerId}
               </span>
+              {Number(kpis.advanceBalance ?? customer.advanceBalance ?? 0) > 0 && (
+                <span className="text-xs bg-amber-50 text-amber-800 px-2.5 py-0.5 rounded-full font-bold border border-amber-200">
+                  Advance Available: ₹{Number(kpis.advanceBalance ?? customer.advanceBalance ?? 0).toLocaleString('en-IN')}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-4 text-xs text-slate-500 mt-1">
               {customer.mobileNumber && (

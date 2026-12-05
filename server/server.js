@@ -27,6 +27,7 @@ const saleRoutes = require('./src/routes/saleRoutes');
 const inventoryRoutes = require('./src/routes/inventoryRoutes');
 const customerRoutes = require('./src/routes/customerRoutes');
 const paymentRoutes = require('./src/routes/paymentRoutes');
+const mahajonRoutes = require('./src/routes/mahajonRoutes');
 const analyticsRoutes = require('./src/routes/analyticsRoutes');
 const reportRoutes = require('./src/routes/reportRoutes');
 const fisheryRoutes = require('./src/routes/fisheryRoutes');
@@ -127,6 +128,7 @@ app.use('/api/v1/purchases', authenticateToken, requireModule('BUSINESS'), purch
 app.use('/api/v1/sales', authenticateToken, requireModule('BUSINESS'), saleRoutes);
 app.use('/api/v1/inventory', authenticateToken, requireModule('BUSINESS'), inventoryRoutes);
 app.use('/api/v1/customers', authenticateToken, requireModule('BUSINESS'), customerRoutes);
+app.use('/api/v1/mahajons', authenticateToken, requireModule('BUSINESS'), mahajonRoutes);
 app.use('/api/v1/payments', authenticateToken, requireModule('BUSINESS'), paymentRoutes);
 app.use('/api/v1/analytics', authenticateToken, requireModule('BUSINESS'), analyticsRoutes);
 app.use('/api/v1/reports', authenticateToken, requireModule('BUSINESS'), reportRoutes);

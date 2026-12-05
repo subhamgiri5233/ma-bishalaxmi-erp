@@ -57,6 +57,31 @@ const purchaseSchema = new mongoose.Schema(
       trim: true,
       default: ''
     },
+    mahajonId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Mahajon',
+      default: null
+    },
+    advanceAdjusted: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    paidAmount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    dueToMahajon: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    paymentMode: {
+      type: String,
+      trim: true,
+      default: 'CASH'
+    },
     invoiceRefNumber: {
       type: String,
       trim: true,

@@ -438,6 +438,26 @@ const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
                   <span>GRAND TOTAL COST:</span>
                   <span className="font-extrabold text-sm">₹{totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
                 </div>
+                {Number(purchase.advanceAdjusted || 0) > 0 && (
+                  <div className="flex justify-between text-[11px] font-bold text-amber-800">
+                    <span>MAHAJON ADV ADJUSTED:</span>
+                    <span>-₹{Number(purchase.advanceAdjusted).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                )}
+                {(purchase.mahajonId || Number(purchase.advanceAdjusted || 0) > 0 || Number(purchase.dueToMahajon || 0) > 0) && (
+                  <>
+                    <div className="flex justify-between text-[11px]">
+                      <span>PAID ({purchase.paymentMode || 'CASH'}):</span>
+                      <span className="font-bold">₹{Number(purchase.paidAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                    {Number(purchase.dueToMahajon || 0) > 0 && (
+                      <div className="flex justify-between text-[11px] font-bold text-rose-700">
+                        <span>DUE TO MAHAJON:</span>
+                        <span>₹{Number(purchase.dueToMahajon).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
+                  </>
+                )}
                 <div className="flex justify-between text-[10px] text-slate-600 pt-1">
                   <span>UNIT INWARD RATE:</span>
                   <span>₹{Number(primaryRate || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / {primaryUnit}</span>
@@ -637,6 +657,26 @@ const PurchaseVoucherPrintModal = ({ isOpen, onClose, purchase }) => {
                         ₹{totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </span>
                     </div>
+                    {Number(purchase.advanceAdjusted || 0) > 0 && (
+                      <div className="flex justify-between text-amber-800 font-bold">
+                        <span>Mahajon Advance Adjusted:</span>
+                        <span className="font-mono">-₹{Number(purchase.advanceAdjusted).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      </div>
+                    )}
+                    {(purchase.mahajonId || Number(purchase.advanceAdjusted || 0) > 0 || Number(purchase.dueToMahajon || 0) > 0) && (
+                      <>
+                        <div className="flex justify-between text-emerald-700 font-semibold">
+                          <span>Paid ({purchase.paymentMode || 'CASH'}):</span>
+                          <span className="font-mono">₹{Number(purchase.paidAmount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                        </div>
+                        {Number(purchase.dueToMahajon || 0) > 0 && (
+                          <div className="flex justify-between text-rose-700 font-bold">
+                            <span>Due to Mahajon:</span>
+                            <span className="font-mono">₹{Number(purchase.dueToMahajon).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

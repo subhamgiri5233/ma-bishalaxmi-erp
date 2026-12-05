@@ -85,9 +85,10 @@ const SalesPage = () => {
   const [receivedBy, setReceivedBy] = useState(user?.name || '');
   const [signatureData, setSignatureData] = useState('');
 
-  // Credit states
+  // Credit & Advance states
   const [creditPaidNow, setCreditPaidNow] = useState('');
   const [creditDueDate, setCreditDueDate] = useState('');
+  const [advanceAdjusted, setAdvanceAdjusted] = useState('');
 
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState('');
@@ -102,8 +103,24 @@ const SalesPage = () => {
       .toFixed(2)
   );
 
+  const editHeldAdvance =
+    editingSale &&
+    editingSale.status !== 'CANCELLED' &&
+    customerSelectionType === 'EXISTING' &&
+    String(typeof editingSale.customerId === 'object' ? editingSale.customerId?._id : editingSale.customerId) === String(selectedCustomerId)
+      ? Number(editingSale.advanceAdjusted || 0)
+      : 0;
+  const availableAdvance = customerSelectionType === 'EXISTING' && activeCustomer
+    ? Number((Number(activeCustomer.advanceBalance || 0) + editHeldAdvance).toFixed(2))
+    : 0;
+  const maxAllowedAdvance = Math.max(0, Number(Math.min(calculatedGrandTotal, availableAdvance).toFixed(2)));
+  const numAdvanceAdjusted = customerSelectionType === 'EXISTING'
+    ? Math.min(Math.max(0, Number(advanceAdjusted || 0)), maxAllowedAdvance)
+    : 0;
+  const netPayableAfterAdvance = Math.max(0, Number((calculatedGrandTotal - numAdvanceAdjusted).toFixed(2)));
+
   const numCreditPaid = Number(creditPaidNow || 0);
-  const calculatedDue = paymentType === 'CREDIT' ? Math.max(0, Number((calculatedGrandTotal - numCreditPaid).toFixed(2))) : 0;
+  const calculatedDue = paymentType === 'CREDIT' ? Math.max(0, Number((netPayableAfterAdvance - numCreditPaid).toFixed(2))) : 0;
 
   // Helper to compute available stock for a category, adding back qty held by the sale being edited
   const getEffectiveAvailableStock = (cat) => {
@@ -205,6 +222,7 @@ const SalesPage = () => {
     setSignatureData('');
     setCreditPaidNow('');
     setCreditDueDate('');
+    setAdvanceAdjusted('');
     setNotes('');
     setFormError('');
     setIsAddModalOpen(true);
@@ -267,6 +285,7 @@ const SalesPage = () => {
     setSignatureData(s.offlineDetails?.signatureData || '');
     setCreditPaidNow(s.paymentType === 'CREDIT' ? String(s.amountPaid ?? '') : '');
     setCreditDueDate(s.dueDate ? new Date(s.dueDate).toISOString().split('T')[0] : '');
+    setAdvanceAdjusted(Number(s.advanceAdjusted || 0) > 0 ? String(s.advanceAdjusted) : '');
     setNotes(s.notes || '');
     setFormError('');
     setIsAddModalOpen(true);
@@ -427,7 +446,8 @@ const SalesPage = () => {
         salesDate,
         paymentType,
         paymentMethod: paymentType === 'INSTANT' ? instantMethod : 'CREDIT',
-        amountPaid: paymentType === 'INSTANT' ? calculatedGrandTotal : numCreditPaid,
+        advanceAdjusted: numAdvanceAdjusted,
+        amountPaid: paymentType === 'INSTANT' ? netPayableAfterAdvance : numCreditPaid,
         dueAmount: calculatedDue,
         dueDate: creditDueDate || null,
         onlineDetails: {
@@ -848,46 +868,56 @@ const SalesPage = () => {
                   <option value="">
                     {i18n.language === 'bn' ? '-- গ্রাহক নির্বাচন করুন --' : '-- Choose Existing Customer --'}
                   </option>
-                  {customers
-                    .filter((c) => {
-                      if (!customerSearch.trim()) return true;
-                      const q = customerSearch.trim().toLowerCase();
-                      return (
-                        (c.name || '').toLowerCase().includes(q) ||
-                        (c.mobileNumber || '').toLowerCase().includes(q) ||
-                        (c.customerId || '').toLowerCase().includes(q)
-                      );
-                    })
-                    .map((c) => (
-                      <option key={c._id} value={c._id}>
-                        {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} — {i18n.language === 'bn' ? 'বর্তমান বাকি:' : 'Due:'} ₹
-                        {Number(c.outstandingBalance || 0).toLocaleString('en-IN')}
-                      </option>
-                    ))}
-                </select>
-                {activeCustomer && (
-                  <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs flex flex-wrap items-center justify-between gap-1 text-emerald-900">
-                    <div>
-                      <span className="font-bold">{activeCustomer.name}</span>
-                      {activeCustomer.customerId && (
-                        <span className="ml-1.5 font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-emerald-200">
-                          {activeCustomer.customerId}
-                        </span>
-                      )}
-                      {activeCustomer.mobileNumber && (
-                        <span className="ml-2 text-[11px] font-mono text-emerald-700">{activeCustomer.mobileNumber}</span>
-                      )}
+                    {customers
+                      .filter((c) => {
+                        if (!customerSearch.trim()) return true;
+                        const q = customerSearch.trim().toLowerCase();
+                        return (
+                          (c.name || '').toLowerCase().includes(q) ||
+                          (c.mobileNumber || '').toLowerCase().includes(q) ||
+                          (c.customerId || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((c) => (
+                        <option key={c._id} value={c._id}>
+                          {c.name} {c.mobileNumber ? `(${c.mobileNumber})` : ''} — {i18n.language === 'bn' ? 'বাকি:' : 'Due:'} ₹
+                          {Number(c.outstandingBalance || 0).toLocaleString('en-IN')}
+                          {Number(c.advanceBalance || 0) > 0 ? ` | Adv: ₹${Number(c.advanceBalance).toLocaleString('en-IN')}` : ''}
+                        </option>
+                      ))}
+                  </select>
+                  {activeCustomer && (
+                    <div className="mt-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs flex flex-wrap items-center justify-between gap-1 text-emerald-900">
+                      <div>
+                        <span className="font-bold">{activeCustomer.name}</span>
+                        {activeCustomer.customerId && (
+                          <span className="ml-1.5 font-mono text-[10px] bg-white px-1.5 py-0.5 rounded border border-emerald-200">
+                            {activeCustomer.customerId}
+                          </span>
+                        )}
+                        {activeCustomer.mobileNumber && (
+                          <span className="ml-2 text-[11px] font-mono text-emerald-700">{activeCustomer.mobileNumber}</span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {availableAdvance > 0 && (
+                          <span className="text-amber-800 bg-amber-100 px-2 py-0.5 rounded font-bold border border-amber-300">
+                            {i18n.language === 'bn'
+                              ? `অগ্রিম জমা: ₹${availableAdvance.toLocaleString('en-IN')}`
+                              : `Advance Available: ₹${availableAdvance.toLocaleString('en-IN')}`}
+                          </span>
+                        )}
+                        {activeCustomer.outstandingBalance > 0 && (
+                          <span className="text-rose-600 font-bold flex items-center gap-1">
+                            <AlertCircle className="w-3 h-3" />
+                            {i18n.language === 'bn'
+                              ? `পূর্বের বাকি: ₹${Number(activeCustomer.outstandingBalance).toLocaleString('en-IN')}`
+                              : `Previous Due: ₹${Number(activeCustomer.outstandingBalance).toLocaleString('en-IN')}`}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    {activeCustomer.outstandingBalance > 0 && (
-                      <span className="text-rose-600 font-bold flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3" />
-                        {i18n.language === 'bn'
-                          ? `পূর্বের বাকি: ₹${Number(activeCustomer.outstandingBalance).toLocaleString('en-IN')}`
-                          : `Previous Due: ₹${Number(activeCustomer.outstandingBalance).toLocaleString('en-IN')}`}
-                      </span>
-                    )}
-                  </div>
-                )}
+                  )}
               </div>
             )}
 
@@ -1152,6 +1182,44 @@ const SalesPage = () => {
                 </button>
               </div>
             </div>
+
+            {/* Advance Redemption Box (When existing customer has available advance) */}
+            {customerSelectionType === 'EXISTING' && availableAdvance > 0 && (
+              <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-amber-900">
+                    {i18n.language === 'bn'
+                      ? `গ্রাহকের অগ্রিম ব্যালেন্স: ₹${availableAdvance.toLocaleString('en-IN')}`
+                      : `Customer Advance Available: ₹${availableAdvance.toLocaleString('en-IN')}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAdvanceAdjusted(String(maxAllowedAdvance))}
+                    className="px-2 py-0.5 rounded bg-amber-600 text-white font-semibold hover:bg-amber-700 text-[11px]"
+                  >
+                    Apply Max (₹{maxAllowedAdvance.toLocaleString('en-IN')})
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+                  <Input
+                    label={i18n.language === 'bn' ? 'অগ্রিম থেকে সমন্বয় (₹)' : 'Adjust Advance Amount (₹)'}
+                    type="number"
+                    min="0"
+                    max={maxAllowedAdvance}
+                    step="0.01"
+                    placeholder="0"
+                    value={advanceAdjusted}
+                    onChange={(e) => setAdvanceAdjusted(e.target.value)}
+                  />
+                  <div className="px-3 py-2 rounded-lg bg-white border border-amber-200 text-xs flex justify-between items-center">
+                    <span className="text-slate-600 font-semibold">Net Payable:</span>
+                    <span className="font-black text-emerald-700 text-sm">
+                      ₹{netPayableAfterAdvance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* INSTANT PAYMENT SUB-OPTIONS */}
             {paymentType === 'INSTANT' && (

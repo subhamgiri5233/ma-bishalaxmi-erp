@@ -4,6 +4,7 @@ const { ADJUSTMENT_REASONS } = require('../constants/movementTypes');
 const createPurchaseSchema = z.object({
   body: z.object({
     purchaseDate: z.string().optional(),
+    mahajonId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid Mahajon ID').optional().nullable(),
     supplierName: z.string().trim().optional().default(''),
     invoiceRefNumber: z.string().trim().optional().default(''),
     categoryId: z.string({ required_error: 'Category is required' }).regex(/^[0-9a-fA-F]{24}$/, 'Invalid category ID'),
@@ -11,6 +12,9 @@ const createPurchaseSchema = z.object({
     unit: z.string().trim().optional(),
     conversionFactor: z.coerce.number().positive('Conversion factor must be positive').optional(),
     totalAmount: z.coerce.number({ required_error: 'Total amount is required' }).min(0, 'Total amount cannot be negative'),
+    advanceAdjusted: z.coerce.number().min(0).optional().default(0),
+    paidAmount: z.coerce.number().min(0).optional(),
+    paymentMode: z.enum(['CASH', 'ONLINE', 'BANK_TRANSFER', 'UPI', 'CARD', 'CREDIT', 'ADVANCE']).optional().default('CASH'),
     notes: z.string().trim().optional().default('')
   })
 });
@@ -39,6 +43,7 @@ const createSaleSchema = z.object({
     sellingRate: z.coerce.number().min(0, 'Selling rate cannot be negative').optional(),
     paymentType: z.enum(['INSTANT', 'CREDIT'], { required_error: 'Payment type (INSTANT or CREDIT) is required' }),
     paymentMethod: z.enum(['ONLINE', 'CASH', 'CREDIT']).optional(),
+    advanceAdjusted: z.coerce.number().min(0).optional().default(0),
     amountPaid: z.coerce.number().min(0).optional().default(0),
     dueAmount: z.coerce.number().min(0).optional().default(0),
     dueDate: z.string().optional().nullable(),

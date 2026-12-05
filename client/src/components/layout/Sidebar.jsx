@@ -79,6 +79,12 @@ const Sidebar = ({ onClose, onToggleSidebar }) => {
       visible: true
     },
     {
+      to: '/mahajons',
+      label: i18n.language === 'bn' ? 'মহাজন ও অগ্রিম' : 'Mahajons & Advances',
+      icon: Building2,
+      visible: hasRole('ADMIN') || hasPermission('canRecordPurchases')
+    },
+    {
       to: '/inventory',
       label: i18n.language === 'bn' ? 'স্টক ব্যবস্থাপনা' : 'Stock Management',
       icon: Boxes,

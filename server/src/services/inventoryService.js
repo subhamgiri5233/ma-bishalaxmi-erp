@@ -2,6 +2,7 @@ const Category = require('../models/Category');
 const Purchase = require('../models/Purchase');
 const Sale = require('../models/Sale');
 const Customer = require('../models/Customer');
+const Mahajon = require('../models/Mahajon');
 const Payment = require('../models/Payment');
 const StockMovement = require('../models/StockMovement');
 const StockAdjustment = require('../models/StockAdjustment');
@@ -74,8 +75,12 @@ const recordPurchase = async ({
   conversionFactor,
   totalAmount,
   purchaseDate,
+  mahajonId = null,
   supplierName,
   invoiceRefNumber,
+  advanceAdjusted = 0,
+  paidAmount,
+  paymentMode = 'CASH',
   notes,
   user,
   ipAddress,
@@ -104,6 +109,46 @@ const recordPurchase = async ({
     error.statusCode = 400;
     throw error;
   }
+
+  // Resolve optional Mahajon & validate advance adjustment BEFORE stock update
+  let resolvedMahajon = null;
+  let finalSupplierName = (supplierName || '').trim();
+  const reqAdvance = Math.max(0, Number(advanceAdjusted) || 0);
+  let appliedAdvance = 0;
+
+  if (mahajonId) {
+    resolvedMahajon = await Mahajon.findById(mahajonId);
+    if (!resolvedMahajon) {
+      const error = new Error('Selected Mahajon not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (!finalSupplierName) {
+      finalSupplierName = resolvedMahajon.name;
+    }
+    if (reqAdvance > 0) {
+      const availAdv = Number(resolvedMahajon.advanceBalance || 0);
+      if (reqAdvance > availAdv + 0.01) {
+        const error = new Error(
+          `Requested advance adjustment (₹${reqAdvance.toFixed(2)}) exceeds Mahajon's available advance balance (₹${availAdv.toFixed(2)}).`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+      appliedAdvance = Number(Math.min(total, availAdv, reqAdvance).toFixed(2));
+    }
+  } else if (reqAdvance > 0) {
+    const error = new Error('Select a registered Mahajon to adjust an advance balance.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const netPayableAfterAdv = Math.max(0, Number((total - appliedAdvance).toFixed(2)));
+  const paidNow =
+    paidAmount !== undefined && paidAmount !== '' && paidAmount !== null
+      ? Math.max(0, Math.min(netPayableAfterAdv, Number(paidAmount) || 0))
+      : netPayableAfterAdv;
+  const dueToMahajon = Math.max(0, Number((netPayableAfterAdv - paidNow).toFixed(2)));
 
   const { txUnit, baseUnit, factor, baseQuantity } = resolveUnitConversion(
     category,
@@ -138,9 +183,11 @@ const recordPurchase = async ({
     ? invoiceRefNumber.trim()
     : `PINV-${yyyymmdd}-${String(Math.floor(1000 + Math.random() * 9000))}`;
 
+  const parsedPurchaseDate = parseTransactionDate(purchaseDate);
+
   const purchase = await Purchase.create({
     purchaseNumber,
-    purchaseDate: parseTransactionDate(purchaseDate),
+    purchaseDate: parsedPurchaseDate,
     categoryId: category._id,
     categoryName: category.name,
     quantity: qty,
@@ -149,7 +196,12 @@ const recordPurchase = async ({
     baseUnit,
     totalAmount: total,
     unitRate,
-    supplierName: supplierName || '',
+    supplierName: finalSupplierName,
+    mahajonId: resolvedMahajon ? resolvedMahajon._id : null,
+    advanceAdjusted: appliedAdvance,
+    paidAmount: Number(paidNow.toFixed(2)),
+    dueToMahajon,
+    paymentMode: paymentMode || 'CASH',
     invoiceRefNumber: autoInvoiceRef,
     notes: notes || '',
     recordedBy: user._id,
@@ -157,6 +209,25 @@ const recordPurchase = async ({
     newAvgCost,
     status: 'COMPLETED'
   });
+
+  // Update Mahajon balance if linked
+  if (resolvedMahajon) {
+    resolvedMahajon.advanceBalance = Math.max(
+      0,
+      Number(((resolvedMahajon.advanceBalance || 0) - appliedAdvance).toFixed(2))
+    );
+    resolvedMahajon.totalPurchasesAmount = Number(
+      ((resolvedMahajon.totalPurchasesAmount || 0) + total).toFixed(2)
+    );
+    resolvedMahajon.totalAmountPaid = Number(
+      ((resolvedMahajon.totalAmountPaid || 0) + appliedAdvance + paidNow).toFixed(2)
+    );
+    resolvedMahajon.payableBalance = Number(
+      ((resolvedMahajon.payableBalance || 0) + dueToMahajon).toFixed(2)
+    );
+    resolvedMahajon.lastTransactionDate = parsedPurchaseDate;
+    await resolvedMahajon.save();
+  }
 
   // Log immutable Stock Movement ledger entry (in base unit)
   await StockMovement.create({
@@ -174,7 +245,7 @@ const recordPurchase = async ({
     unitRate: baseUnitRate,
     totalValuationImpact: total,
     performedBy: user._id,
-    notes: `Category purchase: ${category.name} (${qty} ${txUnit}${txUnit !== baseUnit ? ` = ${baseQuantity} ${baseUnit}, factor ${factor}` : ''}) from ${supplierName || 'Supplier'} (Voucher ${purchaseNumber})`
+    notes: `Category purchase: ${category.name} (${qty} ${txUnit}${txUnit !== baseUnit ? ` = ${baseQuantity} ${baseUnit}, factor ${factor}` : ''}) from ${finalSupplierName || 'Supplier'} (Voucher ${purchaseNumber})`
   });
 
   await logAudit({
@@ -183,12 +254,15 @@ const recordPurchase = async ({
     action: 'PURCHASE_RECORDED',
     entityType: 'Purchase',
     entityId: purchase._id,
-    details: { purchaseNumber, category: category.name, quantity: qty, unit: txUnit, baseQuantity, baseUnit, unitRate, totalAmount: total },
+    details: { purchaseNumber, category: category.name, quantity: qty, unit: txUnit, baseQuantity, baseUnit, unitRate, totalAmount: total, advanceAdjusted: appliedAdvance },
     ipAddress,
     userAgent
   });
 
-  await purchase.populate('recordedBy', 'name mobileNumber');
+  await purchase.populate([
+    { path: 'mahajonId', select: 'mahajonId name firmName mobileNumber advanceBalance' },
+    { path: 'recordedBy', select: 'name mobileNumber' }
+  ]);
   return purchase;
 };
 
@@ -205,6 +279,7 @@ const recordSale = async ({
   sellingRate, // Fallback for single item
   paymentType,
   paymentMethod,
+  advanceAdjusted = 0,
   amountPaid = 0,
   dueAmount = 0,
   dueDate = null,
@@ -227,6 +302,30 @@ const recordSale = async ({
     const error = new Error('At least one category item is required for the sale.');
     error.statusCode = 400;
     throw error;
+  }
+
+  // Validate requested advance adjustment upfront before mutating stock
+  const reqAdvance = Math.max(0, Number(advanceAdjusted) || 0);
+  if (reqAdvance > 0) {
+    if (!customerId) {
+      const error = new Error('Select a registered customer to adjust an advance balance.');
+      error.statusCode = 400;
+      throw error;
+    }
+    const checkCust = await Customer.findById(customerId);
+    if (!checkCust) {
+      const error = new Error('Selected customer not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    const availAdv = Number(checkCust.advanceBalance || 0);
+    if (reqAdvance > availAdv + 0.01) {
+      const error = new Error(
+        `Requested advance adjustment (₹${reqAdvance.toFixed(2)}) exceeds customer's available advance balance (₹${availAdv.toFixed(2)}).`
+      );
+      error.statusCode = 400;
+      throw error;
+    }
   }
 
   // 2. Validate and process each item
@@ -315,24 +414,7 @@ const recordSale = async ({
   const grossProfit = Number((totalAmount - totalCogs).toFixed(2));
   const totalQuantity = Number(processedItems.reduce((sum, it) => sum + it.quantity, 0).toFixed(3));
 
-  // 4. Resolve payment numbers
-  let resolvedPaid = 0;
-  let resolvedDue = 0;
-  let resolvedDueDate = dueDate ? new Date(dueDate) : null;
-
-  if (paymentType === 'INSTANT') {
-    resolvedPaid = totalAmount;
-    resolvedDue = 0;
-  } else {
-    // CREDIT / BORROW (বাকি)
-    resolvedPaid = Number(creditDetails.paidNow !== undefined ? creditDetails.paidNow : amountPaid) || 0;
-    if (resolvedPaid < 0) resolvedPaid = 0;
-    if (resolvedPaid > totalAmount) resolvedPaid = totalAmount;
-    resolvedDue = Number((totalAmount - resolvedPaid).toFixed(2));
-    if (creditDetails.dueDate) resolvedDueDate = new Date(creditDetails.dueDate);
-  }
-
-  // 5. Resolve Customer Account (Strictly isolated to BUSINESS module)
+  // 4. Resolve Customer Account first so advance balance is known
   let resolvedCustomer = null;
   const targetCustName = (customerName || '').trim();
   const targetCustMobile = (customerMobile || '').trim();
@@ -368,13 +450,39 @@ const recordSale = async ({
     }
   }
 
+  // 5. Resolve Advance Adjusted & Payment numbers
+  const appliedAdvance = resolvedCustomer && reqAdvance > 0
+    ? Number(Math.min(totalAmount, resolvedCustomer.advanceBalance || 0, reqAdvance).toFixed(2))
+    : 0;
+  const netPayableAfterAdvance = Math.max(0, Number((totalAmount - appliedAdvance).toFixed(2)));
+
+  let resolvedPaid = 0;
+  let resolvedDue = 0;
+  let resolvedDueDate = dueDate ? new Date(dueDate) : null;
+
+  if (paymentType === 'INSTANT') {
+    resolvedPaid = netPayableAfterAdvance;
+    resolvedDue = 0;
+  } else {
+    // CREDIT / BORROW (বাকি)
+    resolvedPaid = Number(creditDetails.paidNow !== undefined ? creditDetails.paidNow : amountPaid) || 0;
+    if (resolvedPaid < 0) resolvedPaid = 0;
+    if (resolvedPaid > netPayableAfterAdvance) resolvedPaid = netPayableAfterAdvance;
+    resolvedDue = Math.max(0, Number((netPayableAfterAdvance - resolvedPaid).toFixed(2)));
+    if (creditDetails.dueDate) resolvedDueDate = new Date(creditDetails.dueDate);
+  }
+
   // 6. Update Customer Khata balance
   if (resolvedCustomer) {
+    resolvedCustomer.advanceBalance = Math.max(
+      0,
+      Number(((resolvedCustomer.advanceBalance || 0) - appliedAdvance).toFixed(2))
+    );
     resolvedCustomer.totalPurchasesAmount = Number(
       ((resolvedCustomer.totalPurchasesAmount || 0) + totalAmount).toFixed(2)
     );
     resolvedCustomer.totalAmountPaid = Number(
-      ((resolvedCustomer.totalAmountPaid || 0) + resolvedPaid).toFixed(2)
+      ((resolvedCustomer.totalAmountPaid || 0) + appliedAdvance + resolvedPaid).toFixed(2)
     );
     resolvedCustomer.outstandingBalance = Number(
       ((resolvedCustomer.outstandingBalance || 0) + resolvedDue).toFixed(2)
@@ -409,6 +517,7 @@ const recordSale = async ({
     grossProfit,
     paymentType,
     paymentMethod: paymentMethod || (paymentType === 'INSTANT' ? 'CASH' : 'CREDIT'),
+    advanceAdjusted: appliedAdvance,
     amountPaid: resolvedPaid,
     dueAmount: resolvedDue,
     dueDate: resolvedDueDate,
@@ -554,6 +663,21 @@ const cancelPurchase = async ({ purchaseId, reason, user, ipAddress, userAgent }
   purchase.cancellationReason = reason;
   await purchase.save();
 
+  // Reverse Mahajon ledger if linked
+  if (purchase.mahajonId) {
+    const mahajon = await Mahajon.findById(purchase.mahajonId);
+    if (mahajon) {
+      const advAdj = Number(purchase.advanceAdjusted || 0);
+      const paidAmt = Number(purchase.paidAmount || 0);
+      const dueAmt = Number(purchase.dueToMahajon || 0);
+      mahajon.advanceBalance = Number(((mahajon.advanceBalance || 0) + advAdj).toFixed(2));
+      mahajon.totalPurchasesAmount = Math.max(0, Number(((mahajon.totalPurchasesAmount || 0) - (purchase.totalAmount || 0)).toFixed(2)));
+      mahajon.totalAmountPaid = Math.max(0, Number(((mahajon.totalAmountPaid || 0) - (advAdj + paidAmt)).toFixed(2)));
+      mahajon.payableBalance = Math.max(0, Number(((mahajon.payableBalance || 0) - dueAmt).toFixed(2)));
+      await mahajon.save();
+    }
+  }
+
   await logAudit({
     userId: user._id,
     userName: user.name,
@@ -637,13 +761,15 @@ const cancelSale = async ({ saleId, reason, user, ipAddress, userAgent }) => {
   if (sale.customerId) {
     const customer = await Customer.findById(sale.customerId);
     if (customer) {
+      const advAdj = Number(sale.advanceAdjusted || 0);
+      customer.advanceBalance = Number(((customer.advanceBalance || 0) + advAdj).toFixed(2));
       customer.totalPurchasesAmount = Math.max(
         0,
         Number(((customer.totalPurchasesAmount || 0) - sale.totalAmount).toFixed(2))
       );
       customer.totalAmountPaid = Math.max(
         0,
-        Number(((customer.totalAmountPaid || 0) - sale.amountPaid).toFixed(2))
+        Number(((customer.totalAmountPaid || 0) - (advAdj + sale.amountPaid)).toFixed(2))
       );
       customer.outstandingBalance = Math.max(
         0,
@@ -772,8 +898,12 @@ const updatePurchase = async ({
   conversionFactor,
   totalAmount,
   purchaseDate,
+  mahajonId = null,
   supplierName,
   invoiceRefNumber,
+  advanceAdjusted = 0,
+  paidAmount,
+  paymentMode = 'CASH',
   notes,
   user,
   ipAddress,
@@ -787,6 +917,38 @@ const updatePurchase = async ({
   }
   if (purchase.status === 'CANCELLED') {
     const error = new Error('Cannot edit a cancelled purchase voucher.');
+    error.statusCode = 400;
+    throw error;
+  }
+
+  // Validate target Mahajon & advance adjustment upfront before stock changes
+  let resolvedMahajon = null;
+  let finalSupplierName = supplierName !== undefined ? supplierName : purchase.supplierName;
+  const reqAdvance = Math.max(0, Number(advanceAdjusted) || 0);
+  if (mahajonId) {
+    resolvedMahajon = await Mahajon.findById(mahajonId);
+    if (!resolvedMahajon) {
+      const error = new Error('Selected Mahajon not found.');
+      error.statusCode = 404;
+      throw error;
+    }
+    if (!finalSupplierName || !finalSupplierName.trim()) {
+      finalSupplierName = resolvedMahajon.name;
+    }
+    const sameMahajonPrevAdv =
+      purchase.mahajonId && String(purchase.mahajonId) === String(resolvedMahajon._id)
+        ? Number(purchase.advanceAdjusted || 0)
+        : 0;
+    const availAdvAfterRev = Number(((resolvedMahajon.advanceBalance || 0) + sameMahajonPrevAdv).toFixed(2));
+    if (reqAdvance > availAdvAfterRev + 0.01) {
+      const error = new Error(
+        `Requested advance adjustment (₹${reqAdvance.toFixed(2)}) exceeds Mahajon's available advance balance (₹${availAdvAfterRev.toFixed(2)}).`
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+  } else if (reqAdvance > 0) {
+    const error = new Error('Select a registered Mahajon to adjust an advance balance.');
     error.statusCode = 400;
     throw error;
   }
@@ -886,6 +1048,36 @@ const updatePurchase = async ({
     prevStockBeforeNew = targetPrevStock;
   }
 
+  // Reverse old Mahajon balances before applying edited purchase
+  if (purchase.mahajonId) {
+    const oldMahajon =
+      resolvedMahajon && String(purchase.mahajonId) === String(resolvedMahajon._id)
+        ? resolvedMahajon
+        : await Mahajon.findById(purchase.mahajonId);
+    if (oldMahajon) {
+      const prevAdv = Number(purchase.advanceAdjusted || 0);
+      const prevPaid = Number(purchase.paidAmount || 0);
+      const prevDue = Number(purchase.dueToMahajon || 0);
+      oldMahajon.advanceBalance = Number(((oldMahajon.advanceBalance || 0) + prevAdv).toFixed(2));
+      oldMahajon.totalPurchasesAmount = Math.max(0, Number(((oldMahajon.totalPurchasesAmount || 0) - (purchase.totalAmount || 0)).toFixed(2)));
+      oldMahajon.totalAmountPaid = Math.max(0, Number(((oldMahajon.totalAmountPaid || 0) - (prevAdv + prevPaid)).toFixed(2)));
+      oldMahajon.payableBalance = Math.max(0, Number(((oldMahajon.payableBalance || 0) - prevDue).toFixed(2)));
+      if (oldMahajon !== resolvedMahajon) {
+        await oldMahajon.save();
+      }
+    }
+  }
+
+  const appliedAdvance = resolvedMahajon && reqAdvance > 0
+    ? Number(Math.min(total, resolvedMahajon.advanceBalance || 0, reqAdvance).toFixed(2))
+    : 0;
+  const netPayableAfterAdv = Math.max(0, Number((total - appliedAdvance).toFixed(2)));
+  const paidNow =
+    paidAmount !== undefined && paidAmount !== '' && paidAmount !== null
+      ? Math.max(0, Math.min(netPayableAfterAdv, Number(paidAmount) || 0))
+      : netPayableAfterAdv;
+  const dueToMahajon = Math.max(0, Number((netPayableAfterAdv - paidNow).toFixed(2)));
+
   purchase.categoryId = targetCat._id;
   purchase.categoryName = targetCat.name;
   purchase.purchaseDate = purchaseDate ? parseTransactionDate(purchaseDate) : purchase.purchaseDate;
@@ -895,11 +1087,25 @@ const updatePurchase = async ({
   purchase.baseUnit = baseUnit;
   purchase.totalAmount = total;
   purchase.unitRate = unitRate;
-  purchase.supplierName = supplierName !== undefined ? supplierName : purchase.supplierName;
+  purchase.supplierName = finalSupplierName !== undefined ? finalSupplierName : purchase.supplierName;
+  purchase.mahajonId = resolvedMahajon ? resolvedMahajon._id : null;
+  purchase.advanceAdjusted = appliedAdvance;
+  purchase.paidAmount = Number(paidNow.toFixed(2));
+  purchase.dueToMahajon = dueToMahajon;
+  purchase.paymentMode = paymentMode || purchase.paymentMode || 'CASH';
   purchase.invoiceRefNumber = invoiceRefNumber !== undefined ? invoiceRefNumber : purchase.invoiceRefNumber;
   purchase.notes = notes !== undefined ? notes : purchase.notes;
   purchase.newAvgCost = newAvgCost;
   await purchase.save();
+
+  if (resolvedMahajon) {
+    resolvedMahajon.advanceBalance = Math.max(0, Number(((resolvedMahajon.advanceBalance || 0) - appliedAdvance).toFixed(2)));
+    resolvedMahajon.totalPurchasesAmount = Number(((resolvedMahajon.totalPurchasesAmount || 0) + total).toFixed(2));
+    resolvedMahajon.totalAmountPaid = Number(((resolvedMahajon.totalAmountPaid || 0) + appliedAdvance + paidNow).toFixed(2));
+    resolvedMahajon.payableBalance = Number(((resolvedMahajon.payableBalance || 0) + dueToMahajon).toFixed(2));
+    resolvedMahajon.lastTransactionDate = purchase.purchaseDate;
+    await resolvedMahajon.save();
+  }
 
   await StockMovement.deleteMany({ referenceModel: 'Purchase', referenceId: purchase._id });
   await StockMovement.create({
@@ -968,6 +1174,20 @@ const deletePurchase = async ({ purchaseId, force = false, user, ipAddress, user
       category.averagePurchaseRate = nextStock > 0 ? Number((nextVal / nextStock).toFixed(2)) : 0;
       await category.save();
     }
+
+    if (purchase.mahajonId) {
+      const mahajon = await Mahajon.findById(purchase.mahajonId);
+      if (mahajon) {
+        const advAdj = Number(purchase.advanceAdjusted || 0);
+        const paidAmt = Number(purchase.paidAmount || 0);
+        const dueAmt = Number(purchase.dueToMahajon || 0);
+        mahajon.advanceBalance = Number(((mahajon.advanceBalance || 0) + advAdj).toFixed(2));
+        mahajon.totalPurchasesAmount = Math.max(0, Number(((mahajon.totalPurchasesAmount || 0) - (purchase.totalAmount || 0)).toFixed(2)));
+        mahajon.totalAmountPaid = Math.max(0, Number(((mahajon.totalAmountPaid || 0) - (advAdj + paidAmt)).toFixed(2)));
+        mahajon.payableBalance = Math.max(0, Number(((mahajon.payableBalance || 0) - dueAmt).toFixed(2)));
+        await mahajon.save();
+      }
+    }
   }
 
   await StockMovement.deleteMany({ referenceModel: 'Purchase', referenceId: purchase._id });
@@ -1007,11 +1227,12 @@ const restoreSaleStock = async (sale) => {
 /**
  * Helper: Adjust Customer running khata totals safely
  */
-const adjustCustomerKhata = async (customerId, { salesDelta = 0, paidDelta = 0, dueDelta = 0, transactionDate = null }) => {
+const adjustCustomerKhata = async (customerId, { salesDelta = 0, paidDelta = 0, dueDelta = 0, advanceDelta = 0, transactionDate = null }) => {
   if (!customerId) return null;
   const customer = await Customer.findById(customerId);
   if (!customer) return null;
 
+  customer.advanceBalance = Math.max(0, Number(((customer.advanceBalance || 0) + advanceDelta).toFixed(2)));
   customer.totalPurchasesAmount = Math.max(0, Number(((customer.totalPurchasesAmount || 0) + salesDelta).toFixed(2)));
   customer.totalAmountPaid = Math.max(0, Number(((customer.totalAmountPaid || 0) + paidDelta).toFixed(2)));
   customer.outstandingBalance = Math.max(0, Number(((customer.outstandingBalance || 0) + dueDelta).toFixed(2)));
@@ -1036,6 +1257,7 @@ const updateSale = async ({
   sellingRate,
   paymentType,
   paymentMethod,
+  advanceAdjusted = 0,
   amountPaid = 0,
   dueAmount = 0,
   dueDate = null,
@@ -1075,6 +1297,7 @@ const updateSale = async ({
   const oldSnapshot = {
     customerId: sale.customerId,
     totalAmount: sale.totalAmount,
+    advanceAdjusted: sale.advanceAdjusted || 0,
     amountPaid: sale.amountPaid,
     dueAmount: sale.dueAmount,
     items: sale.items && sale.items.length > 0 ? sale.items : [{ categoryId: sale.categoryId, quantity: sale.quantity, baseQuantity: sale.quantity }]
@@ -1162,8 +1385,9 @@ const updateSale = async ({
 
   // Step 2: Reverse old customer ledger & resolve target customer
   await adjustCustomerKhata(oldSnapshot.customerId, {
+    advanceDelta: oldSnapshot.advanceAdjusted,
     salesDelta: -oldSnapshot.totalAmount,
-    paidDelta: -oldSnapshot.amountPaid,
+    paidDelta: -(oldSnapshot.advanceAdjusted + oldSnapshot.amountPaid),
     dueDelta: -oldSnapshot.dueAmount
   });
 
@@ -1171,20 +1395,6 @@ const updateSale = async ({
   const totalCogs = Number(processedItems.reduce((sum, it) => sum + it.totalCogs, 0).toFixed(2));
   const grossProfit = Number((totalAmount - totalCogs).toFixed(2));
   const totalQuantity = Number(processedItems.reduce((sum, it) => sum + it.quantity, 0).toFixed(3));
-
-  let resolvedPaid = 0;
-  let resolvedDue = 0;
-  let resolvedDueDate = dueDate ? new Date(dueDate) : null;
-  if (paymentType === 'INSTANT') {
-    resolvedPaid = totalAmount;
-    resolvedDue = 0;
-  } else {
-    resolvedPaid = Number(creditDetails.paidNow !== undefined ? creditDetails.paidNow : amountPaid) || 0;
-    if (resolvedPaid < 0) resolvedPaid = 0;
-    if (resolvedPaid > totalAmount) resolvedPaid = totalAmount;
-    resolvedDue = Number((totalAmount - resolvedPaid).toFixed(2));
-    if (creditDetails.dueDate) resolvedDueDate = new Date(creditDetails.dueDate);
-  }
 
   let resolvedCustomer = null;
   const targetCustName = (customerName || '').trim();
@@ -1218,11 +1428,33 @@ const updateSale = async ({
     }
   }
 
+  const reqAdvance = Math.max(0, Number(advanceAdjusted) || 0);
+  const availAdv = resolvedCustomer ? Number(resolvedCustomer.advanceBalance || 0) : 0;
+  const appliedAdvance = resolvedCustomer && reqAdvance > 0
+    ? Number(Math.min(totalAmount, availAdv, reqAdvance).toFixed(2))
+    : 0;
+  const netPayableAfterAdvance = Math.max(0, Number((totalAmount - appliedAdvance).toFixed(2)));
+
+  let resolvedPaid = 0;
+  let resolvedDue = 0;
+  let resolvedDueDate = dueDate ? new Date(dueDate) : null;
+  if (paymentType === 'INSTANT') {
+    resolvedPaid = netPayableAfterAdvance;
+    resolvedDue = 0;
+  } else {
+    resolvedPaid = Number(creditDetails.paidNow !== undefined ? creditDetails.paidNow : amountPaid) || 0;
+    if (resolvedPaid < 0) resolvedPaid = 0;
+    if (resolvedPaid > netPayableAfterAdvance) resolvedPaid = netPayableAfterAdvance;
+    resolvedDue = Math.max(0, Number((netPayableAfterAdvance - resolvedPaid).toFixed(2)));
+    if (creditDetails.dueDate) resolvedDueDate = new Date(creditDetails.dueDate);
+  }
+
   if (resolvedCustomer) {
     const parsedEditDate = parseTransactionDate(salesDate);
     await adjustCustomerKhata(resolvedCustomer._id, {
+      advanceDelta: -appliedAdvance,
       salesDelta: totalAmount,
-      paidDelta: resolvedPaid,
+      paidDelta: appliedAdvance + resolvedPaid,
       dueDelta: resolvedDue,
       transactionDate: parsedEditDate
     });
@@ -1245,6 +1477,7 @@ const updateSale = async ({
   sale.grossProfit = grossProfit;
   sale.paymentType = paymentType;
   sale.paymentMethod = paymentMethod || (paymentType === 'INSTANT' ? 'CASH' : 'CREDIT');
+  sale.advanceAdjusted = appliedAdvance;
   sale.amountPaid = resolvedPaid;
   sale.dueAmount = resolvedDue;
   sale.dueDate = resolvedDueDate;
@@ -1340,10 +1573,12 @@ const deleteSale = async ({ saleId, user, ipAddress, userAgent }) => {
   }
 
   if (sale.status !== 'CANCELLED') {
+    const advAdj = Number(sale.advanceAdjusted || 0);
     await restoreSaleStock(sale);
     await adjustCustomerKhata(sale.customerId, {
+      advanceDelta: advAdj,
       salesDelta: -sale.totalAmount,
-      paidDelta: -sale.amountPaid,
+      paidDelta: -(advAdj + sale.amountPaid),
       dueDelta: -sale.dueAmount
     });
   }

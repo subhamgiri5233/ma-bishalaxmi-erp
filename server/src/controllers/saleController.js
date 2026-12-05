@@ -50,7 +50,7 @@ const getSales = async (req, res, next) => {
     const skip = (Number(page) - 1) * Number(limit);
     const [sales, total, totals] = await Promise.all([
       Sale.find(query)
-        .populate('customerId', 'customerId name mobileNumber')
+        .populate('customerId', 'customerId name mobileNumber advanceBalance')
         .populate('categoryId', 'name code unit')
         .populate('recordedBy', 'name mobileNumber')
         .sort({ salesDate: -1, createdAt: -1 })
